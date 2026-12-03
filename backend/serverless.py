@@ -63,14 +63,12 @@ def _ensure_executable(configured: str) -> str | None:
 
 @functools.lru_cache(maxsize=1)
 def _tools_ready() -> bool:
-    """Use the bundled binaries, falling back to whatever the host has on PATH."""
-    bundled_ffmpeg = _ensure_executable(os.environ.get("FFMPEG_PATH", ""))
-    bundled_ffprobe = _ensure_executable(os.environ.get("FFPROBE_PATH", ""))
-    if bundled_ffmpeg and bundled_ffprobe:
-        os.environ["FFMPEG_PATH"] = bundled_ffmpeg
-        os.environ["FFPROBE_PATH"] = bundled_ffprobe
+    """Use the bundled binary, falling back to whatever the host has on PATH."""
+    bundled = _ensure_executable(os.environ.get("FFMPEG_PATH", ""))
+    if bundled:
+        os.environ["FFMPEG_PATH"] = bundled
         return True
-    return bool(config.ffmpeg_path() and config.ffprobe_path())
+    return config.ffmpeg_path() is not None
 
 
 def _clean_old_files() -> None:

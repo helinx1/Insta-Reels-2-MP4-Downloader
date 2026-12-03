@@ -1,8 +1,9 @@
-"""Fetch static Linux ffmpeg and ffprobe into ``bin/`` for the deployment bundle.
+"""Fetch a static Linux ffmpeg into ``bin/`` for the deployment bundle.
 
-Vercel's Python runtime ships neither binary and its function bundle limit is
-225 MB, so this pulls the compact 6.1 build (about 76 MB per binary) once at
-build time instead of downloading it again on every cold start.
+Vercel's Python runtime ships no ffmpeg and its function bundle limit is 225 MB,
+so this pulls the compact 6.1 build (about 76 MB) once at build time instead of
+downloading it again on every cold start. The converter reads stream details
+from ``ffmpeg -i``, so only the one binary is bundled.
 """
 
 from __future__ import annotations
@@ -17,11 +18,19 @@ BASE = f"https://github.com/eugeneware/ffmpeg-static/releases/download/{TAG}"
 TARGET = Path(__file__).resolve().parent.parent / "bin"
 WANTED = {
     "ffmpeg": (f"{BASE}/ffmpeg-linux-x64", TARGET / "ffmpeg"),
-    "ffprobe": (f"{BASE}/ffprobe-linux-x64", TARGET / "ffprobe"),
 }
 
 
+def _prune() -> None:
+    """A restored Vercel build cache still holds ffprobe; the bundle has no use for it."""
+    stale = TARGET / "ffprobe"
+    if stale.is_file():
+        stale.unlink()
+        print("removed stale ffprobe from bin/")
+
+
 def main() -> int:
+    _prune()
     if all(path.is_file() for _, path in WANTED.values()):
         print("ffmpeg build already present")
         return 0

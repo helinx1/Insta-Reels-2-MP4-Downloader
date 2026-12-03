@@ -77,10 +77,6 @@ def ffmpeg_path() -> str | None:
     return _tool_path("FFMPEG_PATH", "ffmpeg")
 
 
-def ffprobe_path() -> str | None:
-    return _tool_path("FFPROBE_PATH", "ffprobe")
-
-
 def yt_dlp_version() -> str | None:
     try:
         from yt_dlp.version import __version__
@@ -105,9 +101,8 @@ def tool_report() -> dict[str, Any]:
     return {
         "yt_dlp": yt_dlp_version(),
         "ffmpeg": ffmpeg,
-        "ffprobe": ffprobe_path(),
         "curl_cffi": curl_cffi_available(),
         "cookiefile": COOKIES_FILE.exists(),
         "downloads_dir": str(DOWNLOADS_DIR),
-        "ready": bool(ffmpeg and ffprobe_path() and yt_dlp_version()),
+        "ready": bool(ffmpeg and yt_dlp_version()),
     }

@@ -6,41 +6,55 @@
   <title>Reel to MP4</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@100,400;100,500;125,300&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-  <div class="sheet">
-    <header class="masthead">
-      <p class="wordmark">Reel to MP4</p>
-      <p class="masthead-note">Nothing leaves this computer.</p>
+  <div class="shell">
+    <header class="topbar">
+      <p class="brand"><span class="mark" aria-hidden="true"></span>Reel to MP4</p>
+      <p class="topbar-note">Nothing leaves this computer</p>
     </header>
 
     <main>
       <section class="hero" aria-labelledby="hero-title">
-        <h1 id="hero-title">Keep the reel.</h1>
-        <p class="lede">Paste an Instagram link and get a plain MP4 that plays anywhere.</p>
+        <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span>Instagram reel &rarr; MP4</p>
+        <h1 id="hero-title" class="settle">Keep the reel.</h1>
+        <p class="lede settle">Paste a link and get one plain MP4 that plays anywhere. No account, no watermark, no clutter.</p>
 
         <form id="form" class="composer" autocomplete="off">
-          <label class="field-label" for="url">Reel URL</label>
-          <div class="composer-row">
-            <input
-              id="url"
-              type="text"
-              name="url"
-              placeholder="https://www.instagram.com/reel/…"
-              spellcheck="false"
-              autofocus>
-            <button type="submit" id="go" class="btn btn--primary">Get MP4</button>
-          </div>
-          <p class="fineprint" id="fineprint">Files land in <code>downloads/</code> on this computer.</p>
+          <label class="sr-only" for="url">Reel URL</label>
+          <input
+            id="url"
+            type="text"
+            name="url"
+            placeholder="https://www.instagram.com/reel/…"
+            spellcheck="false"
+            autofocus>
+          <button type="submit" id="go" class="btn btn--primary">Convert to MP4</button>
         </form>
+
+        <p class="fineprint" id="fineprint">Files land in <code>downloads/</code> on this computer.</p>
       </section>
+
+      <ol class="steps" aria-label="How it works">
+        <li>
+          <span class="step-n" aria-hidden="true">01</span>
+          <p class="step-text">Paste the link. Public reels work as-is; private ones need your cookies below.</p>
+        </li>
+        <li>
+          <span class="step-n" aria-hidden="true">02</span>
+          <p class="step-text">The video is pulled and remuxed into a plain MP4 container &mdash; no re-encode.</p>
+        </li>
+        <li>
+          <span class="step-n" aria-hidden="true">03</span>
+          <p class="step-text">Save it. The file waits in <code>downloads/</code> until you remove it.</p>
+        </li>
+      </ol>
 
       <section class="downloads" aria-labelledby="downloads-title">
         <div class="section-head">
           <h2 id="downloads-title">Downloads</h2>
-          <span class="rule" aria-hidden="true"></span>
         </div>
 
         <div id="jobs" class="jobs"></div>
@@ -48,7 +62,7 @@
       </section>
 
       <details class="settings" id="settings">
-        <summary>Cookies &amp; advanced</summary>
+        <summary><span>Cookies &amp; advanced</span></summary>
         <div class="settings-body">
           <div class="grid">
             <label class="field">

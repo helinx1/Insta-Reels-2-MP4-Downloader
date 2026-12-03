@@ -20,11 +20,9 @@ os.environ.setdefault("DATA_DIR", str(STORAGE))
 os.environ.setdefault("DOWNLOADS_DIR", str(STORAGE / "downloads"))
 os.environ.setdefault("CACHE_DIR", str(STORAGE / "cache"))
 
-# scripts/fetch_ffmpeg.py puts the binaries here during the deployment build.
+# scripts/fetch_ffmpeg.py puts the binary here during the deployment build.
 BUNDLED_FFMPEG = ROOT / "bin" / "ffmpeg"
-BUNDLED_FFPROBE = ROOT / "bin" / "ffprobe"
 if BUNDLED_FFMPEG.is_file():
     os.environ.setdefault("FFMPEG_PATH", str(BUNDLED_FFMPEG))
-    os.environ.setdefault("FFPROBE_PATH", str(BUNDLED_FFPROBE))
 
 app = import_module("backend.serverless").app

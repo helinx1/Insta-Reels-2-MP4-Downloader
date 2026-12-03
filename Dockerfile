@@ -1,6 +1,6 @@
 FROM python:3.11-slim
 
-# ffmpeg + ffprobe for MP4 remux/transcode.
+# ffmpeg for MP4 remux/transcode; the converter reads streams via `ffmpeg -i`.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends ffmpeg ca-certificates \
  && rm -rf /var/lib/apt/lists/*

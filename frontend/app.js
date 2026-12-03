@@ -16,7 +16,7 @@ function chipLabel(status) {
 // Placeholder for a job that has no poster frame yet.
 const PLAY_ICON = `<svg viewBox="0 0 24 24" width="30" height="30" fill="none" aria-hidden="true">
   <path d="M9 6.2v11.6L19 12z" fill="currentColor"/>
-  <rect x="3.2" y="3.2" width="17.6" height="17.6" rx="3.4" stroke="currentColor" stroke-width="1.4"/>
+  <rect x="3.2" y="3.2" width="17.6" height="17.6" stroke="currentColor" stroke-width="1.4"/>
 </svg>`;
 
 const el = {
@@ -219,7 +219,7 @@ el.form.addEventListener("submit", async (event) => {
     return;
   }
   el.go.disabled = true;
-  el.go.textContent = "Starting…";
+  el.go.textContent = "Converting…";
   try {
     el.url.value = "";
     if (state.mode === "direct") {
@@ -238,7 +238,7 @@ el.form.addEventListener("submit", async (event) => {
     toast(error.message);
   } finally {
     el.go.disabled = false;
-    el.go.textContent = "Get MP4";
+    el.go.textContent = "Convert to MP4";
   }
 });
 
@@ -275,7 +275,6 @@ function showTools(tools) {
   const parts = [
     `yt-dlp ${tools.yt_dlp || "missing"}`,
     `ffmpeg ${tools.ffmpeg ? "ok" : "missing"}`,
-    `ffprobe ${tools.ffprobe ? "ok" : "missing"}`,
     `curl_cffi ${tools.curl_cffi ? "ok" : "missing"}`,
     `cookies.txt ${tools.cookiefile ? "present" : "none"}`,
   ];

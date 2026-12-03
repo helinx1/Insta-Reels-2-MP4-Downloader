@@ -6,7 +6,7 @@ AV1, Opus) -> libx264 + AAC so the file opens everywhere.
 
 from __future__ import annotations
 
-import json
+import re
 import subprocess
 from collections.abc import Callable
 from pathlib import Path
@@ -15,60 +15,68 @@ from . import config
 
 ProgressFn = Callable[[float], None]
 
+_DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d{2}):(\d{2}(?:\.\d+)?)")
+_STREAM_RE = re.compile(r"Stream #\d+:\d+.*?: (Video|Audio): (\w+)")
+_SIZE_RE = re.compile(r"(?<![\dx])(\d{2,5})x(\d{2,5})(?![\dx])")
+
 
 class ConversionError(RuntimeError):
     """Raised with a message suitable for the UI."""
 
 
-def _require_tools() -> tuple[str, str]:
+def _require_ffmpeg() -> str:
     ffmpeg = config.ffmpeg_path()
-    ffprobe = config.ffprobe_path()
-    if not ffmpeg or not ffprobe:
+    if not ffmpeg:
         raise ConversionError(
             "ffmpeg was not found on PATH. Install it (winget install Gyan.FFmpeg) and restart the app."
         )
-    return ffmpeg, ffprobe
+    return ffmpeg
 
 
 def inspect(path: Path) -> dict:
-    _, ffprobe = _require_tools()
+    """Read the stream layout from `ffmpeg -i`, which needs no ffprobe beside it.
+
+    ffmpeg only prints that banner when it has no output file to write, and exits
+    non-zero afterwards, so stderr carries the result here rather than an error.
+    """
+    ffmpeg = _require_ffmpeg()
     proc = subprocess.run(
-        [ffprobe, "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)],
+        [ffmpeg, "-hide_banner", "-i", str(path)],
         capture_output=True,
         text=True,
         encoding="utf-8",
         errors="replace",
         check=False,
     )
-    if proc.returncode != 0:
-        raise ConversionError(f"ffprobe could not read the downloaded file: {proc.stderr.strip()[:300]}")
+    banner = proc.stderr or ""
+    # Keep the whole line: the codec name, the resolution and the pixel format
+    # all sit on it, and only one of those is inside the bare regex match.
+    streams = [(match, line) for line in banner.splitlines() if (match := _STREAM_RE.search(line))]
+    video = next((pair for pair in streams if pair[0].group(1) == "Video"), None)
+    audio = next((pair for pair in streams if pair[0].group(1) == "Audio"), None)
+    if video is None and not streams:
+        tail = " ".join(banner.strip().splitlines()[-2:])[:300]
+        raise ConversionError(f"ffmpeg could not read the downloaded file: {tail or 'no output'}")
 
-    try:
-        data = json.loads(proc.stdout or "{}")
-    except ValueError as exc:
-        raise ConversionError("ffprobe returned unreadable output.") from exc
+    duration = 0.0
+    stamped = _DURATION_RE.search(banner)
+    if stamped:
+        hours, minutes, seconds = stamped.groups()
+        duration = int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
-    streams = data.get("streams") or []
-    video = next((s for s in streams if s.get("codec_type") == "video"), None)
-    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    raw_duration = data.get("format", {}).get("duration") or (video or {}).get("duration")
-    try:
-        duration = float(raw_duration or 0)
-    except (TypeError, ValueError):
-        duration = 0.0
-
+    size = _SIZE_RE.search(video[1]) if video else None
     return {
         "has_video": video is not None,
-        "vcodec": (video or {}).get("codec_name"),
-        "acodec": (audio or {}).get("codec_name"),
-        "width": int((video or {}).get("width") or 0),
-        "height": int((video or {}).get("height") or 0),
+        "vcodec": video[0].group(2) if video else None,
+        "acodec": audio[0].group(2) if audio else None,
+        "width": int(size.group(1)) if size else 0,
+        "height": int(size.group(2)) if size else 0,
         "duration": duration,
     }
 
 
 def to_mp4(src: Path, dst: Path, on_progress: ProgressFn | None = None) -> dict:
-    ffmpeg, _ = _require_tools()
+    ffmpeg = _require_ffmpeg()
     info = inspect(src)
     if not info["has_video"]:
         raise ConversionError("This post has no video in it — only images.")

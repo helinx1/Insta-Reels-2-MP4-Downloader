@@ -121,7 +121,7 @@ class Job:
                     target,
                     on_progress=_progress,
                 )
-                # Instagram doesn't always report a duration; ffprobe just measured one.
+                # Instagram doesn't always report a duration; the converter just measured one.
                 self.set_meta(duration=converted.get("duration") or None)
                 produced.append(
                     {

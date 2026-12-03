@@ -18,7 +18,7 @@ step, no account, no cloud service — it runs on your PC and listens on
 ## Requirements
 
 - **Python 3.11+** (the launcher prefers `py -3.11`)
-- **ffmpeg and ffprobe on PATH** — check with `ffmpeg -version`.
+- **ffmpeg on PATH** — check with `ffmpeg -version`.
   Install on Windows: `winget install Gyan.FFmpeg`
 
 ## Run it
@@ -71,7 +71,7 @@ impersonation if that is what breaks a download.
 
 1. yt-dlp fetches the best video+audio pairing Instagram offers
    (`bv*[ext=mp4]+ba[ext=m4a]`, merged to MP4).
-2. ffprobe inspects the result. If it is already H.264 + AAC, ffmpeg **remuxes**
+2. ffmpeg reads the result with `-i`. If it is already H.264 + AAC, ffmpeg **remuxes**
    with `-c copy` (instant, no quality loss). Otherwise it **transcodes** to
    H.264 (`libx264 -crf 20`) + AAC.
 3. Both paths write `-movflags +faststart`, so the MP4 starts playing before it
@@ -84,7 +84,7 @@ run.py              launcher: picks a port, opens the browser
 backend/config.py   paths, saved settings, tool detection
 backend/extractor.py  URL validation and normalisation
 backend/downloader.py yt-dlp run, progress hooks, friendly errors
-backend/converter.py  ffprobe check, ffmpeg remux/transcode
+backend/converter.py  ffmpeg probe, remux/transcode
 backend/jobs.py     job table, worker pool, output naming
 backend/main.py     FastAPI routes and static frontend
 frontend/           index.html, styles.css, app.js
