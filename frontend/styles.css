@@ -207,7 +207,7 @@ code {
 .composer:hover { border-color: var(--text-soft); }
 
 .composer:focus-within {
-  border-color: var(--accent);
+  /* One ring only: the accent border stays a border, the outline is the ring. */
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
