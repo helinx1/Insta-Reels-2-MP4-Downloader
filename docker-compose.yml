@@ -1,0 +1,28 @@
+services:
+  reel2mp4:
+    build: .
+    image: reel2mp4:latest
+    container_name: reel2mp4
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      HOST: "0.0.0.0"
+      PORT: "8000"
+      DATA_DIR: "/data"
+      DOWNLOADS_DIR: "/data/downloads"
+      CACHE_DIR: "/data/cache"
+      # Set these to harden the public deployment:
+      # API_KEY: "change-me-to-a-long-random-string"
+      # RATE_LIMIT_PER_MINUTE: "10"
+    volumes:
+      - reel2mp4_data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  reel2mp4_data:

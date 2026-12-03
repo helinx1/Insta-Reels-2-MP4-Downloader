@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Reel to MP4</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Instrument+Serif&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="sheet">
+    <header class="masthead">
+      <p class="wordmark">Reel to MP4</p>
+      <p class="masthead-note">Nothing leaves this computer.</p>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="hero-title">
+        <h1 id="hero-title">Keep the reel.</h1>
+        <p class="lede">Paste an Instagram link and get a plain MP4 that plays anywhere.</p>
+
+        <form id="form" class="composer" autocomplete="off">
+          <label class="field-label" for="url">Reel URL</label>
+          <div class="composer-row">
+            <input
+              id="url"
+              type="text"
+              name="url"
+              placeholder="https://www.instagram.com/reel/…"
+              spellcheck="false"
+              autofocus>
+            <button type="submit" id="go" class="btn btn--primary">Get MP4</button>
+          </div>
+          <p class="fineprint">Files land in <code>downloads/</code> on this computer.</p>
+        </form>
+      </section>
+
+      <section class="downloads" aria-labelledby="downloads-title">
+        <div class="section-head">
+          <h2 id="downloads-title">Downloads</h2>
+          <span class="rule" aria-hidden="true"></span>
+        </div>
+
+        <div id="jobs" class="jobs"></div>
+        <p class="empty" id="empty">No files yet. Paste a link above to start.</p>
+      </section>
+
+      <details class="settings" id="settings">
+        <summary>Cookies &amp; advanced</summary>
+        <div class="settings-body">
+          <div class="grid">
+            <label class="field">
+              <span>Cookies from browser</span>
+              <select id="browser">
+                <option value="none">No cookies</option>
+                <option value="firefox">Firefox (recommended)</option>
+                <option value="chrome">Chrome</option>
+                <option value="edge">Edge</option>
+                <option value="brave">Brave</option>
+                <option value="chromium">Chromium</option>
+                <option value="opera">Opera</option>
+                <option value="vivaldi">Vivaldi</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span>Advanced</span>
+              <span class="check">
+                <input type="checkbox" id="impersonate">
+                Impersonate a browser fingerprint
+              </span>
+            </label>
+          </div>
+
+          <p class="help">
+            Instagram asks for a login on many reels. Recent Chrome and Edge builds encrypt their cookie
+            store on Windows, so <strong>Firefox</strong> is the source that reliably works.
+          </p>
+
+          <label class="field">
+            <span>Or paste a <code>cookies.txt</code> in Netscape format</span>
+            <textarea id="cookies" rows="4" spellcheck="false" placeholder="# Netscape HTTP Cookie File"></textarea>
+          </label>
+
+          <div class="row">
+            <button type="button" id="saveSettings" class="btn btn--quiet">Save settings</button>
+            <button type="button" id="saveCookies" class="btn btn--quiet">Save cookies.txt</button>
+            <button type="button" id="clearCookies" class="btn btn--quiet btn--danger">Delete cookies.txt</button>
+            <span class="status" id="settingsStatus"></span>
+          </div>
+
+          <p class="help tools" id="tools"></p>
+        </div>
+      </details>
+    </main>
+
+    <footer class="colophon">
+      <p>Reels, feed videos and IGTV, converted on this machine.</p>
+      <p>Download only what you have the right to keep.</p>
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="/app.js"></script>
+</body>
+</html>
