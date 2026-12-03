@@ -1,0 +1,30 @@
+.venv/
+# Vercel's Python builder prefers pyproject.toml over requirements.txt; this one
+# only holds tool config, so it must not ship or the runtime deps are skipped.
+pyproject.toml
+__pycache__/
+*.pyc
+.git/
+.claude/
+.freebuff/
+.cache/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+graphify-out/
+downloads/
+data/
+tests/
+cookies.txt
+settings.json
+jobs.db
+.env
+.env.example
+*.mp4
+*.zip
+docker-compose.yml
+Dockerfile
+.dockerignore
+start.bat
+run.py

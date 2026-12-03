@@ -89,6 +89,7 @@ def health() -> dict:
         "tools": report,
         "settings": config.load_settings(),
         "port_scope": "localhost only",
+        "mode": "jobs",
     }
 
 

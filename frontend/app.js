@@ -35,9 +35,10 @@ const el = {
   clearCookies: document.getElementById("clearCookies"),
   settingsStatus: document.getElementById("settingsStatus"),
   tools: document.getElementById("tools"),
+  fineprint: document.getElementById("fineprint"),
 };
 
-const state = { jobs: [], timer: null, ticking: false };
+const state = { jobs: [], timer: null, ticking: false, mode: "jobs" };
 
 /* ---------- helpers ---------- */
 function esc(value) {
@@ -136,18 +137,22 @@ function cardHtml(job) {
   const hintBlock = job.hint ? `<p class="hint">${esc(job.hint)}</p>` : "";
 
   const fileButtons = (job.files || []).map((file) => {
-    const label = job.files.length > 1 ? `Save part ${file.index + 1}` : "Save MP4";
-    return `<a class="btn btn--primary" href="/api/jobs/${esc(job.id)}/files/${file.index}"
+    const label = job.files.length > 1
+      ? `Save part ${file.index + 1}`
+      : (job.blobUrl && file.mode === "zip" ? "Save ZIP" : "Save MP4");
+    const href = job.blobUrl || `/api/jobs/${esc(job.id)}/files/${file.index}`;
+    return `<a class="btn btn--primary" href="${href}"
       download="${esc(file.name)}"
       title="${esc(file.name)} (${esc(fmtSize(file.size))}, ${esc(file.mode)})"
       >${label}<span class="btn-note">${esc(fmtSize(file.size))}</span></a>`;
   }).join("");
 
   const actionBits = [];
-  if (ACTIVE.has(job.status)) {
+  // A one-shot download has no server-side job to stop or reveal.
+  if (!job.blobUrl && ACTIVE.has(job.status)) {
     actionBits.push(`<button class="btn btn--quiet" data-action="cancel" data-id="${esc(job.id)}">Stop</button>`);
   }
-  if (job.files && job.files.length) {
+  if (!job.blobUrl && job.files && job.files.length) {
     actionBits.push(`<button class="btn btn--quiet" data-action="reveal" data-id="${esc(job.id)}">Show folder</button>`);
   }
   actionBits.push(`<button class="btn btn--quiet btn--danger" data-action="delete" data-id="${esc(job.id)}"
@@ -191,7 +196,7 @@ function schedule() {
 }
 
 async function poll() {
-  if (state.ticking) return;
+  if (state.mode === "direct" || state.ticking) return;
   state.ticking = true;
   try {
     const data = await api("/api/jobs");
@@ -216,12 +221,20 @@ el.form.addEventListener("submit", async (event) => {
   el.go.disabled = true;
   el.go.textContent = "Starting…";
   try {
-    const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ url }) });
     el.url.value = "";
-    state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
-    render();
-    schedule();
+    if (state.mode === "direct") {
+      // Hosted build: the MP4 comes back in the same request.
+      const job = await directDownload(url);
+      state.jobs = [job, ...state.jobs];
+      render();
+    } else {
+      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ url }) });
+      state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
+      render();
+      schedule();
+    }
   } catch (error) {
+    el.url.value = url;
     toast(error.message);
   } finally {
     el.go.disabled = false;
@@ -240,7 +253,12 @@ el.jobs.addEventListener("click", async (event) => {
     } else if (action === "reveal") {
       await api(`/api/jobs/${id}/reveal`, { method: "POST" });
     } else if (action === "delete") {
-      await api(`/api/jobs/${id}`, { method: "DELETE" });
+      const job = state.jobs.find((item) => item.id === id);
+      if (job && job.blobUrl) {
+        URL.revokeObjectURL(job.blobUrl);
+      } else {
+        await api(`/api/jobs/${id}`, { method: "DELETE" });
+      }
       state.jobs = state.jobs.filter((job) => job.id !== id);
       render();
     }
@@ -329,6 +347,80 @@ el.clearCookies.addEventListener("click", async () => {
   }
 });
 
+/* ---------- one-shot downloads (stateless host) ---------- */
+function filenameFrom(disposition) {
+  if (!disposition) return "";
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition);
+  if (utf8) {
+    try { return decodeURIComponent(utf8[1].trim()); } catch (_) { return utf8[1].trim(); }
+  }
+  const plain = /filename="?([^";]+)"?/i.exec(disposition);
+  return plain ? plain[1].trim() : "";
+}
+
+async function directDownload(url) {
+  const headers = { "Content-Type": "application/json" };
+  const key = apiKey();
+  if (key) headers["X-API-Key"] = key;
+  const res = await fetch("/api/download", {
+    method: "POST",
+    headers,
+    body: JSON.stringify({ url }),
+  });
+  if (!res.ok) {
+    let detail = `Download failed (${res.status})`;
+    try {
+      const data = await res.json();
+      if (typeof data.detail === "string") detail = data.detail;
+    } catch (_) { /* non-JSON body */ }
+    throw new Error(detail);
+  }
+  const blob = await res.blob();
+  const zipped = blob.type === "application/zip";
+  const name = filenameFrom(res.headers.get("Content-Disposition"))
+    || (zipped ? "instagram-videos.zip" : "instagram-video.mp4");
+  return {
+    id: `direct-${Date.now()}`,
+    url,
+    status: "ready",
+    stage: "Ready",
+    percent: 100,
+    title: name.replace(/\.(mp4|zip)$/i, ""),
+    uploader: null,
+    thumbnail: null,
+    duration: null,
+    error: null,
+    hint: null,
+    files: [{
+      index: 0,
+      name,
+      size: blob.size,
+      mode: zipped ? "zip" : "remux",
+      width: 0,
+      height: 0,
+    }],
+    blobUrl: URL.createObjectURL(blob),
+    created_at: Math.floor(Date.now() / 1000),
+  };
+}
+
 /* ---------- boot ---------- */
-loadSettings();
-poll();
+async function boot() {
+  try {
+    const health = await api("/api/health");
+    state.mode = health.mode === "direct" ? "direct" : "jobs";
+  } catch (_) {
+    state.mode = "jobs";
+  }
+  if (state.mode === "direct") {
+    // Nothing to persist on a stateless host, so the settings panel is unusable.
+    el.settings.hidden = true;
+    el.empty.textContent = "Paste a link above and the MP4 comes straight back.";
+    if (el.fineprint) el.fineprint.textContent = "The MP4 downloads straight to your device.";
+    return;
+  }
+  loadSettings();
+  poll();
+}
+
+boot();

@@ -65,12 +65,20 @@ def save_settings(settings: dict[str, Any]) -> dict[str, Any]:
     return merged
 
 
+def _tool_path(env_var: str, name: str) -> str | None:
+    """Explicit path first (containers, serverless hosts), then PATH."""
+    configured = os.environ.get(env_var, "").strip()
+    if configured and Path(configured).exists():
+        return configured
+    return shutil.which(name)
+
+
 def ffmpeg_path() -> str | None:
-    return shutil.which("ffmpeg")
+    return _tool_path("FFMPEG_PATH", "ffmpeg")
 
 
 def ffprobe_path() -> str | None:
-    return shutil.which("ffprobe")
+    return _tool_path("FFPROBE_PATH", "ffprobe")
 
 
 def yt_dlp_version() -> str | None:

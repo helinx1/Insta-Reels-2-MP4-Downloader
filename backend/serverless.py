@@ -1,0 +1,140 @@
+"""One-request download API for stateless hosts such as Vercel.
+
+The desktop app keeps a job queue in memory and serves finished files from a
+local folder. A serverless host has neither: every request may land on a fresh
+instance, so this variant does the whole download and conversion inside the
+request and streams the MP4 straight back.
+"""
+
+from __future__ import annotations
+
+import functools
+import io
+import os
+import shutil
+import time
+import zipfile
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse, Response
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from . import config, extractor
+from .jobs import Job
+
+# scripts/fetch_ffmpeg.py bundles the binaries at build time; the deployment
+# itself is read-only, so a copy that needs the executable bit goes here.
+FFMPEG_DIR = Path("/tmp/reel-to-mp4/bin")
+FILE_TTL_SECONDS = 30 * 60
+
+config.ensure_dirs()
+
+app = FastAPI(title="Reel to MP4", version="1.0.0", docs_url=None, redoc_url=None)
+
+
+class UrlIn(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+
+
+def _ensure_executable(configured: str) -> str | None:
+    """Return a runnable path, fixing the mode bit or copying into the temp dir."""
+    if not configured:
+        return None
+    path = Path(configured)
+    if not path.is_file():
+        return None
+    if os.access(path, os.X_OK):
+        return str(path)
+    try:
+        path.chmod(0o755)
+        return str(path)
+    except OSError:
+        target = FFMPEG_DIR / path.name
+        try:
+            FFMPEG_DIR.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+            target.chmod(0o755)
+        except OSError:
+            return None
+        return str(target)
+
+
+@functools.lru_cache(maxsize=1)
+def _tools_ready() -> bool:
+    """Use the bundled binaries, falling back to whatever the host has on PATH."""
+    bundled_ffmpeg = _ensure_executable(os.environ.get("FFMPEG_PATH", ""))
+    bundled_ffprobe = _ensure_executable(os.environ.get("FFPROBE_PATH", ""))
+    if bundled_ffmpeg and bundled_ffprobe:
+        os.environ["FFMPEG_PATH"] = bundled_ffmpeg
+        os.environ["FFPROBE_PATH"] = bundled_ffprobe
+        return True
+    return bool(config.ffmpeg_path() and config.ffprobe_path())
+
+
+def _clean_old_files() -> None:
+    """The temp filesystem is small and shared by every request on this instance."""
+    cutoff = time.time() - FILE_TTL_SECONDS
+    for path in config.DOWNLOADS_DIR.glob("*"):
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink()
+        except OSError:
+            continue
+
+
+@app.get("/api/health")
+def health() -> dict:
+    ready = _tools_ready()
+    report = config.tool_report()
+    return {"ok": bool(ready and report["ready"]), "mode": "direct", "tools": report}
+
+
+@app.post("/api/download")
+def download(body: UrlIn) -> Response:
+    try:
+        url = extractor.normalize_url(body.url)
+    except extractor.InvalidUrl as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if not _tools_ready():
+        raise HTTPException(
+            status_code=503,
+            detail="This deployment has no ffmpeg build, so it cannot convert the video.",
+        )
+
+    _clean_old_files()
+    job = Job(url)
+    job.run(config.load_settings())
+
+    if job.status != "ready" or not job.files:
+        detail = job.error or "The download failed for an unknown reason."
+        if job.hint:
+            detail = f"{detail} {job.hint}"
+        raise HTTPException(status_code=502, detail=detail)
+
+    files = [Path(item["path"]) for item in job.files]
+    if len(files) == 1 and files[0].is_file():
+        return FileResponse(
+            files[0],
+            media_type="video/mp4",
+            filename=str(job.files[0]["name"]),
+        )
+
+    # Carousel posts produce several clips; hand them back as one archive.
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_STORED) as bundle:
+        for item, path in zip(job.files, files, strict=False):
+            if path.is_file():
+                bundle.write(path, arcname=str(item["name"]))
+    archive_name = Path(str(job.files[0]["name"])).stem + ".zip"
+    return Response(
+        content=buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{archive_name}"'},
+    )
+
+
+# Registered last so the API routes above win over the static handler.
+app.mount("/", StaticFiles(directory=str(config.FRONTEND_DIR), html=True), name="frontend")

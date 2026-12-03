@@ -92,6 +92,11 @@ def _build_options(job, settings: dict[str, Any], workdir: Path) -> dict[str, An
         "progress_hooks": [_make_hook(job)],
     }
 
+    # yt-dlp looks for ffmpeg on PATH only, so point it at the binary we found.
+    ffmpeg = config.ffmpeg_path()
+    if ffmpeg:
+        options["ffmpeg_location"] = str(Path(ffmpeg).parent)
+
     if settings.get("use_cookiefile") and config.COOKIES_FILE.exists():
         options["cookiefile"] = str(config.COOKIES_FILE)
 
