@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 import pytest
@@ -55,55 +54,65 @@ def test_unique_path_custom_suffix(tmp_path: Path):
     assert path.name == "clip.mkv"
 
 
-def test_job_set_transfer_initial(tmp_path: Path):
+def test_job_set_transfer_initial(monkeypatch):
     job = jobs.Job("https://example.com")
+    monkeypatch.setattr(jobs.time, "time", lambda: 1.0)
+    job._last_time = 0.0
+    job._last_bytes = 0
     job.set_transfer(0, 1000)
     assert job.downloaded_bytes == 0
     assert job.total_bytes == 1000
-    # speed stays 0 on a zero delta, so no ETA.
+    assert job.speed == 0.0
     assert job.eta is None
 
 
-def test_job_set_transfer_computes_speed_and_eta():
+def test_job_set_transfer_computes_speed_and_eta(monkeypatch):
     job = jobs.Job("https://example.com")
-    job._last_time = time.time() - 1.0
+    monkeypatch.setattr(jobs.time, "time", lambda: 1.0)
+    job._last_time = 0.0
+    job._last_bytes = 0
     job.set_transfer(500, 1000)
     assert job.downloaded_bytes == 500
     assert job.total_bytes == 1000
-    assert job.speed > 0
-    assert job.eta is not None
+    assert job.speed == pytest.approx(500.0)
+    assert job.eta == pytest.approx(1.0)
 
 
-def test_job_set_transfer_no_eta_when_complete():
+def test_job_set_transfer_no_eta_when_complete(monkeypatch):
     job = jobs.Job("https://example.com")
-    job._last_time = time.time() - 1.0
+    monkeypatch.setattr(jobs.time, "time", lambda: 1.0)
+    job._last_time = 0.0
+    job._last_bytes = 0
     job.set_transfer(1000, 1000)
     assert job.eta is None
 
 
-def test_job_set_transfer_zero_total():
+def test_job_set_transfer_zero_total(monkeypatch):
     job = jobs.Job("https://example.com")
-    job._last_time = time.time() - 1.0
+    monkeypatch.setattr(jobs.time, "time", lambda: 1.0)
+    job._last_time = 0.0
+    job._last_bytes = 0
     job.set_transfer(10, 0)
     assert job.total_bytes == 0
     assert job.eta is None
 
 
-def test_job_set_transfer_negative_delta_keeps_speed():
+def test_job_set_transfer_negative_delta_keeps_speed(monkeypatch):
     job = jobs.Job("https://example.com")
     job.speed = 42.0
+    monkeypatch.setattr(jobs.time, "time", lambda: 1.0)
+    job._last_time = 0.0
     job._last_bytes = 500
-    job._last_time = time.time() - 1.0
     job.set_transfer(300, 1000)
     assert job.downloaded_bytes == 300
-    # negative delta means speed is not recomputed
     assert job.speed == 42.0
 
 
-def test_job_set_transfer_smoothing():
+def test_job_set_transfer_smoothing(monkeypatch):
     job = jobs.Job("https://example.com")
     job.speed = 100.0
-    job._last_time = time.time() - 1.0
+    monkeypatch.setattr(jobs.time, "time", lambda: 1.0)
+    job._last_time = 0.0
+    job._last_bytes = 0
     job.set_transfer(50, 1000)
-    # smoothed: 0.6 * 100 + 0.4 * 50
-    assert job.speed == pytest.approx(80.0, rel=1e-3)
+    assert job.speed == pytest.approx(80.0)

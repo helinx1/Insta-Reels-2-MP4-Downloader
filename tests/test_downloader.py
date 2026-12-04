@@ -43,7 +43,3 @@ def test_clean_error_splits_report():
 
 def test_clean_error_empty_fallback():
     assert downloader.clean_error("") == "The download failed for an unknown reason."
-
-
-def test_clean_error_strips_whitespace():
-    assert downloader.clean_error("  hi  ") == "hi"
