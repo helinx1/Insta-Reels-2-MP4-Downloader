@@ -22,9 +22,7 @@
   --accent: oklch(80% 0.11 230);
   --accent-hi: oklch(84% 0.12 228);
   --accent-ink: oklch(16% 0.05 264);
-  --accent-wash: oklch(80% 0.11 230 / 0.14);
   --accent-select: oklch(80% 0.11 230 / 0.24);
-  --accent-ring: oklch(84% 0.12 228 / 0.3);
   --focus: oklch(84% 0.12 228);
 
   /* state */
@@ -206,8 +204,9 @@ code {
 
 .composer:hover { border-color: var(--text-soft); }
 
-.composer:focus-within {
-  /* One ring only: the accent border stays a border, the outline is the ring. */
+/* One ring on the whole composer when the field is focused; the button carries
+   its own ring when it is the focused element (avoids a double ring). */
+.composer:has(#url:focus-visible) {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
@@ -620,7 +619,6 @@ select:focus-visible,
 textarea:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
-  border-color: var(--accent);
 }
 
 textarea {
