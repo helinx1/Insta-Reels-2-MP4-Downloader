@@ -6,6 +6,7 @@ the bookkeeping this needs — no database.
 
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import threading
@@ -64,6 +65,29 @@ class Job:
         self.files: list[dict[str, Any]] = []
         self.created_at = time.time()
         self.cancel_event = threading.Event()
+        self.downloaded_bytes = 0
+        self.total_bytes = 0
+        self.speed = 0.0
+        self.eta: float | None = None
+        self._last_bytes = 0
+        self._last_time = time.time()
+
+    def set_transfer(self, done: int, total: int) -> None:
+        now = time.time()
+        elapsed = now - self._last_time
+        delta = done - self._last_bytes
+        if elapsed > 0 and delta >= 0:
+            instant = delta / elapsed
+            # Smooth the speed a little so the UI doesn't jitter.
+            self.speed = instant if self.speed == 0 else (self.speed * 0.6 + instant * 0.4)
+        self._last_bytes = done
+        self._last_time = now
+        self.downloaded_bytes = int(done or 0)
+        self.total_bytes = int(total or 0)
+        if self.speed and self.total_bytes > self.downloaded_bytes:
+            self.eta = (self.total_bytes - self.downloaded_bytes) / self.speed
+        else:
+            self.eta = None
 
     # -- worker thread side -------------------------------------------------
     def set_meta(self, **values: Any) -> None:
@@ -165,6 +189,10 @@ class Job:
             "stage": self.stage,
             "progress": round(self.progress, 4),
             "percent": round(self.progress * 100),
+            "speed": round(self.speed, 1),
+            "eta": round(self.eta, 1) if self.eta is not None else None,
+            "downloaded": self.downloaded_bytes,
+            "total": self.total_bytes,
             "title": self.title,
             "uploader": self.uploader,
             "thumbnail": self.thumbnail,
@@ -197,7 +225,8 @@ class JobManager:
         self._jobs: dict[str, Job] = {}
         self._order: list[str] = []
         self._lock = threading.Lock()
-        self._pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="reel")
+        workers = min(8, max(2, (os.cpu_count() or 2)))
+        self._pool = ThreadPoolExecutor(max_workers=workers, thread_name_prefix="reel")
         # Restore previously persisted (finished) jobs so restarts don't wipe history.
         try:
             from . import storage

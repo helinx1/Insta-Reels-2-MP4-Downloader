@@ -67,6 +67,26 @@ function fmtDuration(seconds) {
   return `${mins}:${secs}`;
 }
 
+function fmtSpeed(bytesPerSec) {
+  if (!bytesPerSec) return "";
+  const units = ["B/s", "KB/s", "MB/s", "GB/s"];
+  let value = bytesPerSec;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit += 1;
+  }
+  return `${value.toFixed(value < 10 && unit > 0 ? 1 : 0)} ${units[unit]}`;
+}
+
+function fmtEta(seconds) {
+  if (!seconds || seconds < 1) return "";
+  const total = Math.round(seconds);
+  const mins = Math.floor(total / 60);
+  const secs = String(total % 60).padStart(2, "0");
+  return mins > 0 ? `${mins}:${secs}` : `${secs}s`;
+}
+
 function apiKey() {
   try { return sessionStorage.getItem("apiKey") || ""; } catch (_) { return ""; }
 }
@@ -122,10 +142,13 @@ function cardHtml(job) {
 
   const progress = Math.max(0, Math.min(100, job.percent || 0));
   const inFlight = ACTIVE.has(job.status);
+  const speedText = inFlight && job.speed
+    ? ` · ${fmtSpeed(job.speed)}${job.eta ? ` · ETA ${fmtEta(job.eta)}` : ""}`
+    : "";
   // Progress chrome only while a file is actually moving; a finished row is just
   // its frame, title and actions.
   const stageText = inFlight
-    ? `<p class="stage">${esc(job.stage || "")} <span class="pct">${progress}%</span></p>`
+    ? `<p class="stage">${esc(job.stage || "")} <span class="pct">${progress}%</span>${esc(speedText)}</p>`
     : "";
   const barHtml = inFlight
     ? `<div class="bar" role="progressbar" aria-label="Download progress"
@@ -154,6 +177,9 @@ function cardHtml(job) {
   }
   if (!job.blobUrl && job.files && job.files.length) {
     actionBits.push(`<button class="btn btn--quiet" data-action="reveal" data-id="${esc(job.id)}">Show folder</button>`);
+  }
+  if (job.status === "error" || job.status === "cancelled") {
+    actionBits.push(`<button class="btn btn--quiet" data-action="retry" data-id="${esc(job.id)}">Retry</button>`);
   }
   actionBits.push(`<button class="btn btn--quiet btn--danger" data-action="delete" data-id="${esc(job.id)}"
     title="Stops the download and deletes the MP4">Remove</button>`);
@@ -211,34 +237,66 @@ async function poll() {
 }
 
 /* ---------- actions ---------- */
-el.form.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  const url = el.url.value.trim();
-  if (!url) {
-    el.url.focus();
-    return;
-  }
+async function submitUrls(urls) {
+  const list = urls.map((u) => u.trim()).filter(Boolean);
+  if (!list.length) return;
   el.go.disabled = true;
-  el.go.textContent = "Converting…";
+  el.go.textContent = list.length > 1 ? `Converting ${list.length}…` : "Converting…";
+  const errors = [];
   try {
     el.url.value = "";
-    if (state.mode === "direct") {
-      // Hosted build: the MP4 comes back in the same request.
-      const job = await directDownload(url);
-      state.jobs = [job, ...state.jobs];
-      render();
-    } else {
-      const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ url }) });
-      state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
-      render();
-      schedule();
+    for (const url of list) {
+      try {
+        if (state.mode === "direct") {
+          const job = await directDownload(url);
+          state.jobs = [job, ...state.jobs];
+          render();
+        } else {
+          const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ url }) });
+          state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
+          render();
+          schedule();
+        }
+      } catch (error) {
+        errors.push(`${url}: ${error.message}`);
+      }
     }
-  } catch (error) {
-    el.url.value = url;
-    toast(error.message);
   } finally {
     el.go.disabled = false;
     el.go.textContent = "Convert to MP4";
+  }
+  if (errors.length) {
+    toast(errors.length === 1 ? errors[0] : `${errors.length} of ${list.length} failed. ${errors[0]}`);
+  }
+}
+
+el.form.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const raw = el.url.value.trim();
+  if (!raw) {
+    el.url.focus();
+    return;
+  }
+  const urls = raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+  await submitUrls(urls);
+});
+
+el.url.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    el.url.value = "";
+    event.preventDefault();
+  }
+});
+
+el.url.addEventListener("focus", async () => {
+  if (el.url.value.trim()) return;
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text && /instagram\.com/i.test(text)) {
+      el.url.value = text.trim();
+    }
+  } catch (_) {
+    /* clipboard not available */
   }
 });
 
@@ -250,6 +308,11 @@ el.jobs.addEventListener("click", async (event) => {
   try {
     if (action === "cancel") {
       await api(`/api/jobs/${id}/cancel`, { method: "POST" });
+    } else if (action === "retry") {
+      const job = state.jobs.find((item) => item.id === id);
+      if (job && job.url) {
+        await submitUrls([job.url]);
+      }
     } else if (action === "reveal") {
       await api(`/api/jobs/${id}/reveal`, { method: "POST" });
     } else if (action === "delete") {

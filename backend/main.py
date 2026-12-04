@@ -18,6 +18,7 @@ from . import config, extractor
 from .jobs import manager
 
 config.ensure_dirs()
+config.cleanup_cache()
 
 app = FastAPI(title="Reel to MP4", version="1.0.0", docs_url=None, redoc_url=None)
 

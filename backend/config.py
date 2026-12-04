@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import time
 from pathlib import Path
 from typing import Any
 
@@ -34,6 +35,30 @@ DEFAULT_SETTINGS: dict[str, Any] = {
 def ensure_dirs() -> None:
     for directory in (DATA_DIR, DOWNLOADS_DIR, CACHE_DIR, FRONTEND_DIR):
         directory.mkdir(parents=True, exist_ok=True)
+
+
+def cleanup_cache(max_age_days: int | None = None) -> int:
+    """Delete stale files in CACHE_DIR older than max_age_days (default from env)."""
+    if max_age_days is None:
+        raw = os.environ.get("CACHE_CLEANUP_DAYS", "7").strip()
+        try:
+            max_age_days = int(raw)
+        except ValueError:
+            max_age_days = 7
+    if not max_age_days or max_age_days < 1:
+        return 0
+    if not CACHE_DIR.exists():
+        return 0
+    cutoff = time.time() - max_age_days * 86400
+    removed = 0
+    for path in CACHE_DIR.rglob("*"):
+        try:
+            if path.is_file() and path.stat().st_mtime < cutoff:
+                path.unlink()
+                removed += 1
+        except OSError:
+            continue
+    return removed
 
 
 def load_settings() -> dict[str, Any]:

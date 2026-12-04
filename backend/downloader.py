@@ -74,6 +74,11 @@ def _build_options(job, settings: dict[str, Any], workdir: Path) -> dict[str, An
     options: dict[str, Any] = {
         # Prefer the MP4/H.264 pairing Instagram usually serves; fall back to anything.
         "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+        # Prefer streams that need no transcode (H.264 + AAC in an MP4 container)
+        # so the converter can remux instead of re-encoding.
+        "format_sort": ["vcodec:h264", "acodec:aac", "ext:mp4"],
+        "concurrent_fragment_downloads": 4,
+        "http_chunk_size": 10 * 1024 * 1024,
         "merge_output_format": "mp4",
         "outtmpl": str(workdir / "%(autonumber)02d.%(ext)s"),
         "paths": {"home": str(workdir)},
@@ -134,6 +139,7 @@ def _make_hook(job):
         if status.get("status") == "downloading":
             total = status.get("total_bytes") or status.get("total_bytes_estimate") or 0
             done = status.get("downloaded_bytes") or 0
+            job.set_transfer(done, total)
             fraction = (done / total) if total else 0.0
             job.set_progress(
                 f"Downloading {index}/{total_entries}" if total_entries > 1 else "Downloading",
