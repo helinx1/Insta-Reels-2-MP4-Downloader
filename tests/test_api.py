@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
-from backend import main, serverless
+from backend import main, ratelimit, serverless
 
 
 class _FakeJob:
@@ -110,16 +110,23 @@ class _RecordingJob:
 
 def _patch_serverless(monkeypatch, tmp_path: Path) -> None:
     _RecordingJob.instances.clear()
+    monkeypatch.setattr(serverless, "_limiter", ratelimit.SlidingWindow(1000))
     monkeypatch.setattr(serverless, "Job", _RecordingJob)
     monkeypatch.setattr(serverless, "_tools_ready", lambda: True)
     monkeypatch.setattr(serverless.config, "DOWNLOADS_DIR", tmp_path)
+
+
+def _request(ip: str = "203.0.113.7", forwarded: str | None = None):
+    """Stands in for a Starlette request: the limiter only reads headers and peer."""
+    headers = {"x-forwarded-for": forwarded} if forwarded else {}
+    return SimpleNamespace(headers=headers, client=SimpleNamespace(host=ip))
 
 
 def test_direct_download_rejects_unknown_host(monkeypatch, tmp_path: Path):
     _patch_serverless(monkeypatch, tmp_path)
 
     with pytest.raises(HTTPException) as caught:
-        serverless.download(serverless.UrlIn(url="https://example.com/not-a-video"))
+        serverless.download(serverless.UrlIn(url="https://example.com/not-a-video"), _request())
 
     assert caught.value.status_code == 422
 
@@ -129,7 +136,7 @@ def test_direct_download_requires_ffmpeg(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(serverless, "_tools_ready", lambda: False)
 
     with pytest.raises(HTTPException) as caught:
-        serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"))
+        serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"), _request())
 
     assert caught.value.status_code == 503
 
@@ -152,7 +159,7 @@ def test_direct_download_reports_job_failure(monkeypatch, tmp_path: Path):
     monkeypatch.setattr(serverless.config, "DOWNLOADS_DIR", tmp_path)
 
     with pytest.raises(HTTPException) as caught:
-        serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ", format="mp3"))
+        serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ", format="mp3"), _request())
 
     assert caught.value.status_code == 502
     assert "boom" in caught.value.detail
@@ -162,7 +169,7 @@ def test_direct_download_reports_job_failure(monkeypatch, tmp_path: Path):
 def test_direct_mp3_response_is_audio(monkeypatch, tmp_path: Path):
     _patch_serverless(monkeypatch, tmp_path)
 
-    response = serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ", format="mp3"))
+    response = serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ", format="mp3"), _request())
 
     assert _RecordingJob.instances[-1].format == "mp3"
     assert response.media_type == "audio/mpeg"
@@ -172,8 +179,37 @@ def test_direct_mp3_response_is_audio(monkeypatch, tmp_path: Path):
 def test_direct_mp4_response_is_video(monkeypatch, tmp_path: Path):
     _patch_serverless(monkeypatch, tmp_path)
 
-    response = serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"))
+    response = serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"), _request())
 
     assert _RecordingJob.instances[-1].format == "mp4"
     assert response.media_type == "video/mp4"
     assert 'filename="direct.mp4"' in response.headers["content-disposition"]
+
+
+def test_direct_download_is_rate_limited(monkeypatch, tmp_path: Path):
+    _patch_serverless(monkeypatch, tmp_path)
+    monkeypatch.setattr(serverless, "_limiter", ratelimit.SlidingWindow(1))
+    request = _request()
+
+    serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"), request)
+    with pytest.raises(HTTPException) as caught:
+        serverless.download(serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"), request)
+
+    assert caught.value.status_code == 429
+    assert caught.value.headers == {"Retry-After": "60"}
+
+
+def test_rate_limit_does_not_block_other_clients(monkeypatch, tmp_path: Path):
+    _patch_serverless(monkeypatch, tmp_path)
+    monkeypatch.setattr(serverless, "_limiter", ratelimit.SlidingWindow(1))
+
+    serverless.download(
+        serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"),
+        _request(forwarded="198.51.100.1"),
+    )
+    response = serverless.download(
+        serverless.UrlIn(url="https://youtu.be/dQw4w9WgXcQ"),
+        _request(forwarded="198.51.100.2"),
+    )
+
+    assert response.media_type == "video/mp4"

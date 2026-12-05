@@ -116,6 +116,10 @@ public deployment, set `API_KEY` and `RATE_LIMIT_PER_MINUTE` in `docker-compose.
 (or a `.env` file) — see `.env.example`. When `API_KEY` is set, every `/api/*`
 request must carry `X-API-Key: <value>`; the frontend prompts for it on first use.
 
+`/api/download` (the one-request variant used on serverless hosts) is throttled
+per client address by default: 10 conversions a minute. `RATE_LIMIT_PER_MINUTE`
+overrides that number, and `0` turns the throttle off.
+
 Note: this app shells out to `yt-dlp` and `ffmpeg`, so it cannot run on
 Cloudflare Workers / Freebuff Sites — a container-capable host is required.
 

@@ -17,12 +17,12 @@ import zipfile
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, extractor
+from . import config, extractor, ratelimit
 from .jobs import Job
 
 # scripts/fetch_ffmpeg.py bundles the binaries at build time; the deployment
@@ -33,6 +33,16 @@ FILE_TTL_SECONDS = 30 * 60
 config.ensure_dirs()
 
 app = FastAPI(title="Reel to MP4", version="1.0.0", docs_url=None, redoc_url=None)
+
+# This endpoint downloads and converts inside the request, so it is the costly
+# route and is throttled per client even when no environment variable is set.
+DIRECT_RATE_LIMIT_DEFAULT = 10
+_limiter = ratelimit.SlidingWindow(ratelimit.limit_from_env(DIRECT_RATE_LIMIT_DEFAULT))
+
+
+def _rate_limited(request: Request) -> bool:
+    peer = request.client.host if request.client else None
+    return not _limiter.allow(ratelimit.client_key(request.headers, peer))
 
 
 class UrlIn(BaseModel):
@@ -98,7 +108,14 @@ def health() -> dict:
 
 
 @app.post("/api/download")
-def download(body: UrlIn) -> Response:
+def download(body: UrlIn, request: Request) -> Response:
+    if _rate_limited(request):
+        raise HTTPException(
+            status_code=429,
+            detail="Too many downloads from this address. Wait a minute and try again.",
+            headers={"Retry-After": "60"},
+        )
+
     try:
         url = extractor.normalize_url(body.url)
     except extractor.InvalidUrl as exc:
