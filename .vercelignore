@@ -28,3 +28,7 @@ Dockerfile
 .dockerignore
 start.bat
 run.py
+.taste-skill/
+.opencode/
+.agents/
+docs/
