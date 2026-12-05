@@ -7,9 +7,10 @@ sdk: docker
 app_port: 8000
 ---
 
-# Reel → MP4
+# Reel → MP4 / MP3
 
-A local app that turns an Instagram reel link into a normal MP4 file you can keep.
+A local app that turns an Instagram reel or YouTube link into a normal MP4 file,
+or just its audio as an MP3.
 
 Python backend (FastAPI + yt-dlp + ffmpeg), plain HTML/CSS/JS frontend. No build
 step, no account, no cloud service — it runs on your PC and listens on
@@ -38,15 +39,26 @@ The app chooses the first free port in `8777–8781` and prints the URL.
 
 ## Use it
 
-1. In Instagram, open the reel → **Share** → **Copy link**.
-2. Paste it into the box and press **Get MP4**.
-3. When it finishes press **Save MP4** — the browser downloads it — or **Show folder**.
+1. Copy the link: Instagram **Share → Copy link**, or YouTube **Share → Copy link**
+   (watch pages, `youtu.be`, Shorts and live replays all work).
+2. Paste it into the box, choose **MP4 video** or **MP3 audio**, and press **Convert**.
+3. When it finishes press **Save MP4** / **Save MP3** — the browser downloads it —
+   or **Show folder**.
 
 Finished files also sit in `downloads/`. Temporary files live in `.cache/` and are
 deleted after each job.
 
-Reels, feed videos and IGTV posts work. Carousels with several videos produce one
-MP4 per video. Image-only posts report that there is no video.
+Instagram reels, feed videos and IGTV posts work. Carousels with several videos
+produce one file per video. Image-only posts report that there is no video.
+
+YouTube watch pages, `youtu.be` links, Shorts and live replays work. A link that
+also carries a playlist still downloads just the one video. YouTube MP4 is capped
+at 1080p (the highest anonymous downloads offer); MP3 is 192 kbps.
+
+**Limitations.** YouTube sometimes asks anonymous requests to pass a sign-in
+check, especially from a hosted server. Update yt-dlp (`pip install -U yt-dlp`)
+first; if the check persists, that video needs a signed-in session and this app
+can't fetch it. YouTube cookies can be added in Settings like Instagram's.
 
 ## Why you may need cookies
 
@@ -69,13 +81,14 @@ impersonation if that is what breaks a download.
 
 ## How the MP4 is made
 
-1. yt-dlp fetches the best video+audio pairing Instagram offers
-   (`bv*[ext=mp4]+ba[ext=m4a]`, merged to MP4).
+1. yt-dlp fetches the best pairing the site offers (H.264 + AAC where possible,
+   merged to MP4; 1080p cap on YouTube). For MP3 it downloads audio only.
 2. ffmpeg reads the result with `-i`. If it is already H.264 + AAC, ffmpeg **remuxes**
    with `-c copy` (instant, no quality loss). Otherwise it **transcodes** to
-   H.264 (`libx264 -crf 20`) + AAC.
-3. Both paths write `-movflags +faststart`, so the MP4 starts playing before it
-   has fully downloaded and opens in any player.
+   H.264 (`libx264 -crf 20`) + AAC. For MP3 it extracts the first audio stream
+   with `libmp3lame -b:a 192k`.
+3. Both MP4 paths write `-movflags +faststart`, so the file starts playing before
+   it has fully downloaded and opens in any player.
 
 ## Project layout
 
@@ -113,6 +126,8 @@ Cloudflare Workers / Freebuff Sites — a container-capable host is required.
 | *ffmpeg was not found on PATH* | Install ffmpeg, then restart the app. |
 | *Instagram wants a logged-in session* | Add cookies (Firefox or `cookies.txt`). |
 | *rate-limiting this computer* | Add cookies or wait a few minutes. |
+| *YouTube is asking for a sign-in check* | Update yt-dlp, retry, or add cookies for a signed-in session. |
+| *MP3 conversion fails* | Make sure ffmpeg is installed and on PATH. |
 | Port already in use | Close the other instance; the app tries the next port. |
 
 ## Please note

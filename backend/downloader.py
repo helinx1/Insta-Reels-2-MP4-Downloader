@@ -8,7 +8,7 @@ from typing import Any
 
 from yt_dlp import YoutubeDL
 
-from . import config
+from . import config, extractor
 
 
 class DownloadCancelled(Exception):
@@ -33,9 +33,34 @@ class _QuietLogger:
         pass
 
 
-def friendly_error(message: str) -> str:
-    """Map yt-dlp's terse failures onto something actionable."""
+def friendly_error(message: str, platform: str = "instagram") -> str:
+    """Map yt-dlp's terse failures onto something actionable for the right site."""
     text = (message or "").lower()
+
+    if platform == "youtube":
+        if (
+            "sign in to confirm" in text
+            or "not a bot" in text
+            or "po_token" in text
+            or "po token" in text
+            or "http error 403" in text
+            or "403: forbidden" in text
+        ):
+            return (
+                "YouTube is asking for a sign-in check on this connection. Update yt-dlp "
+                "(pip install -U yt-dlp) and retry; a hosted server may still be blocked for this video."
+            )
+        if "429" in text or "too many requests" in text or "rate" in text:
+            return "YouTube is rate-limiting this computer. Wait a few minutes and retry."
+        if "private" in text or "members-only" in text or "join this channel" in text:
+            return "This YouTube video is private or members-only. Use an account that has access."
+        if "not available" in text or "404" in text or "deleted" in text or "unavailable" in text:
+            return "YouTube says this video is unavailable — it may be private, deleted, age-restricted or region-locked."
+        if "unsupported url" in text:
+            return "That link isn't a single YouTube video. Copy a watch, Shorts or youtu.be link."
+        if "timed out" in text or "timeout" in text or "connection" in text or "resolve host" in text:
+            return "Couldn't reach YouTube. Check the internet connection and try again."
+        return ""
 
     if "login" in text or "empty media response" in text or "registered users" in text or "restricted" in text:
         return (
@@ -71,18 +96,16 @@ def _impersonate_target() -> Any:
 
 
 def _build_options(job, settings: dict[str, Any], workdir: Path) -> dict[str, Any]:
+    platform = getattr(job, "platform", None) or extractor.platform_of(job.url)
+    output_format = getattr(job, "format", "mp4")
+
     options: dict[str, Any] = {
-        # Prefer the MP4/H.264 pairing Instagram usually serves; fall back to anything.
-        "format": "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
-        # Prefer streams that need no transcode (H.264 + AAC in an MP4 container)
-        # so the converter can remux instead of re-encoding.
-        "format_sort": ["vcodec:h264", "acodec:aac", "ext:mp4"],
         "concurrent_fragment_downloads": 4,
         "http_chunk_size": 10 * 1024 * 1024,
-        "merge_output_format": "mp4",
         "outtmpl": str(workdir / "%(autonumber)02d.%(ext)s"),
         "paths": {"home": str(workdir)},
-        "noplaylist": False,
+        # A watch link that also carries a playlist must still download one video.
+        "noplaylist": platform == "youtube" or output_format == "mp3",
         "quiet": True,
         "no_warnings": True,
         "noprogress": True,
@@ -96,6 +119,26 @@ def _build_options(job, settings: dict[str, Any], workdir: Path) -> dict[str, An
         "logger": _QuietLogger(),
         "progress_hooks": [_make_hook(job)],
     }
+
+    if output_format == "mp3":
+        # Audio only; ffmpeg turns it into MP3 after the download.
+        options["format"] = "ba[ext=m4a]/ba/b"
+    elif platform == "youtube":
+        # 1080p is the highest anonymous YouTube offers, and the cap keeps the
+        # serverless request inside its 300s limit.
+        options["format"] = (
+            "bv*[height<=1080][ext=mp4]+ba[ext=m4a]/b[ext=mp4]/"
+            "bv*[height<=1080]+ba/b"
+        )
+        options["format_sort"] = ["vcodec:h264", "acodec:aac", "ext:mp4"]
+        options["merge_output_format"] = "mp4"
+    else:
+        # Prefer the MP4/H.264 pairing Instagram usually serves; fall back to anything.
+        options["format"] = "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
+        # Prefer streams that need no transcode (H.264 + AAC in an MP4 container)
+        # so the converter can remux instead of re-encoding.
+        options["format_sort"] = ["vcodec:h264", "acodec:aac", "ext:mp4"]
+        options["merge_output_format"] = "mp4"
 
     # yt-dlp looks for ffmpeg on PATH only, so point it at the binary we found.
     ffmpeg = config.ffmpeg_path()
@@ -173,6 +216,8 @@ def run(job, settings: dict[str, Any], workdir: Path) -> dict[str, Any]:
 
 
 def _attempt(job, settings: dict[str, Any], workdir: Path) -> dict[str, Any]:
+    platform = getattr(job, "platform", None) or extractor.platform_of(job.url)
+    site = "YouTube" if platform == "youtube" else "Instagram"
     options = _build_options(job, settings, workdir)
     try:
         with YoutubeDL(options) as ydl:
@@ -187,7 +232,7 @@ def _attempt(job, settings: dict[str, Any], workdir: Path) -> dict[str, Any]:
     if job.cancel_event.is_set():
         raise DownloadCancelled()
     if not info:
-        raise DownloadError("Instagram returned no media for this link.")
+        raise DownloadError(f"{site} returned no media for this link.")
 
     entries = [entry for entry in (info.get("entries") or [info]) if entry]
     files: list[Path] = []
@@ -198,15 +243,20 @@ def _attempt(job, settings: dict[str, Any], workdir: Path) -> dict[str, Any]:
 
     if not files:
         files = sorted(
-            path for path in workdir.glob("*") if path.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".m4v")
+            path
+            for path in workdir.glob("*")
+            if path.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov", ".m4v", ".m4a", ".mp3", ".opus", ".aac")
+
         )
     if not files:
-        raise DownloadError("Instagram didn't return a video file. The post may be image-only or require cookies.")
+        raise DownloadError(
+            f"{site} didn't return a media file. The link may be image-only, audio-only or require cookies."
+        )
 
     first = entries[0]
     return {
         "files": files,
-        "title": info.get("title") or first.get("title") or "Instagram video",
+        "title": info.get("title") or first.get("title") or f"{site} video",
         "uploader": info.get("uploader") or info.get("channel") or first.get("uploader"),
         "thumbnail": info.get("thumbnail") or first.get("thumbnail"),
         "duration": info.get("duration") or first.get("duration"),

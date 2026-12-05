@@ -23,6 +23,12 @@ const el = {
   form: document.getElementById("form"),
   url: document.getElementById("url"),
   go: document.getElementById("go"),
+  formStatus: document.getElementById("formStatus"),
+  formats: Array.from(document.querySelectorAll('input[name="format"]')),
+  outputs: Array.from(document.querySelectorAll("[data-output]")),
+  modeNote: document.getElementById("modeNote"),
+  openSettings: document.getElementById("openSettings"),
+  closeSettings: document.getElementById("closeSettings"),
   jobs: document.getElementById("jobs"),
   empty: document.getElementById("empty"),
   toast: document.getElementById("toast"),
@@ -38,7 +44,18 @@ const el = {
   fineprint: document.getElementById("fineprint"),
 };
 
-const state = { jobs: [], timer: null, ticking: false, mode: "jobs" };
+const state = { jobs: [], timer: null, ticking: false, mode: "jobs", format: "mp4" };
+
+function formatLabel(value) {
+  return value === "mp3" ? "MP3" : "MP4";
+}
+
+function setFormat(value) {
+  state.format = value === "mp3" ? "mp3" : "mp4";
+  for (const input of el.formats) input.checked = input.value === state.format;
+  for (const panel of el.outputs) panel.hidden = panel.dataset.output !== state.format;
+  if (!el.go.disabled) el.go.textContent = `Convert to ${formatLabel(state.format)}`;
+}
 
 /* ---------- helpers ---------- */
 function esc(value) {
@@ -130,8 +147,9 @@ function cardHtml(job) {
   if (job.status === "ready") classes.push("is-ready");
   if (job.status === "cancelled") classes.push("is-cancelled");
 
-  const title = job.title || "Instagram video";
-  const metaBits = [];
+  const format = job.format === "mp3" ? "mp3" : "mp4";
+  const title = job.title || "Instagram or YouTube video";
+  const metaBits = [formatLabel(format)];
   if (job.uploader) metaBits.push(job.uploader);
   if (job.duration) metaBits.push(fmtDuration(job.duration));
   if (job.files && job.files.length > 1) metaBits.push(`${job.files.length} videos`);
@@ -162,12 +180,12 @@ function cardHtml(job) {
   const fileButtons = (job.files || []).map((file) => {
     const label = job.files.length > 1
       ? `Save part ${file.index + 1}`
-      : (job.blobUrl && file.mode === "zip" ? "Save ZIP" : "Save MP4");
+      : (job.blobUrl && file.mode === "zip" ? "Save ZIP" : `Save ${formatLabel(format)}`);
     const href = job.blobUrl || `/api/jobs/${esc(job.id)}/files/${file.index}`;
     return `<a class="btn btn--primary" href="${href}"
       download="${esc(file.name)}"
       title="${esc(file.name)} (${esc(fmtSize(file.size))}, ${esc(file.mode)})"
-      >${label}<span class="btn-note">${esc(fmtSize(file.size))}</span></a>`;
+      >${label}</a>`;
   }).join("");
 
   const actionBits = [];
@@ -185,12 +203,12 @@ function cardHtml(job) {
     title="Stops the download and deletes the MP4">Remove</button>`);
 
   return `<article class="${classes.join(" ")}">
-    <div class="thumb">${job.thumbnail
-      ? `<img src="${esc(job.thumbnail)}" alt="" referrerpolicy="no-referrer" loading="lazy">`
+    <div class="thumb">${job.thumbnail && /(^|\/\/)(i\.ytimg\.com|img\.youtube\.com|yt3\.)/.test(job.thumbnail)
+      ? `<img src="${esc(job.thumbnail)}" alt="" referrerpolicy="no-referrer" decoding="async">`
       : PLAY_ICON}</div>
     <div class="card-body">
       <p class="chip-row"><span class="chip chip-${esc(job.status)}">${esc(chipLabel(job.status))}</span></p>
-      <h2>${esc(title)}</h2>
+      <p class="card-title">${esc(title)}</p>
       <p class="meta">${meta}</p>
       ${barHtml}
       ${stageText}
@@ -201,12 +219,21 @@ function cardHtml(job) {
   </article>`;
 }
 
+function wireThumbnails() {
+  for (const img of el.jobs.querySelectorAll(".thumb img")) {
+    const fail = () => { img.parentElement.innerHTML = PLAY_ICON; };
+    if (img.complete && img.naturalWidth === 0) fail();
+    else img.addEventListener("error", fail, { once: true });
+  }
+}
+
 function render() {
   // Don't clobber DOM while a control inside #jobs has focus — re-rendering
   // every 250 ms would steal focus from buttons mid-interaction.
   if (el.jobs.contains(document.activeElement)) return;
-  el.jobs.innerHTML = state.jobs.map(cardHtml).join("");
+  el.jobs.innerHTML = `<div class="job-list" data-ui>${state.jobs.map(cardHtml).join("")}</div>`;
   el.empty.hidden = state.jobs.length > 0;
+  wireThumbnails();
 }
 
 /* ---------- polling ---------- */
@@ -237,22 +264,27 @@ async function poll() {
 }
 
 /* ---------- actions ---------- */
-async function submitUrls(urls) {
+async function submitUrls(urls, format = state.format) {
   const list = urls.map((u) => u.trim()).filter(Boolean);
   if (!list.length) return;
+  const outputFormat = format === "mp3" ? "mp3" : "mp4";
   el.go.disabled = true;
   el.go.textContent = list.length > 1 ? `Converting ${list.length}…` : "Converting…";
+  if (el.formStatus) el.formStatus.textContent = "Starting the download…";
   const errors = [];
   try {
     el.url.value = "";
     for (const url of list) {
       try {
         if (state.mode === "direct") {
-          const job = await directDownload(url);
+          const job = await directDownload(url, outputFormat);
           state.jobs = [job, ...state.jobs];
           render();
         } else {
-          const job = await api("/api/jobs", { method: "POST", body: JSON.stringify({ url }) });
+          const job = await api("/api/jobs", {
+            method: "POST",
+            body: JSON.stringify({ url, format: outputFormat }),
+          });
           state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
           render();
           schedule();
@@ -263,7 +295,12 @@ async function submitUrls(urls) {
     }
   } finally {
     el.go.disabled = false;
-    el.go.textContent = "Convert to MP4";
+    el.go.textContent = `Convert to ${formatLabel(state.format)}`;
+  }
+  if (el.formStatus) {
+    el.formStatus.textContent = errors.length
+      ? (errors.length === 1 ? "The download did not start." : `${errors.length} of ${list.length} links did not start.`)
+      : "Download started.";
   }
   if (errors.length) {
     toast(errors.length === 1 ? errors[0] : `${errors.length} of ${list.length} failed. ${errors[0]}`);
@@ -277,9 +314,19 @@ el.form.addEventListener("submit", async (event) => {
     el.url.focus();
     return;
   }
+  const selected = document.querySelector('input[name="format"]:checked');
+  state.format = selected && selected.value === "mp3" ? "mp3" : "mp4";
   const urls = raw.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
-  await submitUrls(urls);
+  await submitUrls(urls, state.format);
 });
+
+for (const input of el.formats) {
+  input.addEventListener("change", () => {
+    if (input.checked) setFormat(input.value);
+  });
+}
+
+setFormat("mp4");
 
 el.url.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
@@ -292,7 +339,7 @@ el.url.addEventListener("focus", async () => {
   if (el.url.value.trim()) return;
   try {
     const text = await navigator.clipboard.readText();
-    if (text && /instagram\.com/i.test(text)) {
+    if (text && /instagram\.com|youtu\.be|youtube\.com/i.test(text)) {
       el.url.value = text.trim();
     }
   } catch (_) {
@@ -311,7 +358,7 @@ el.jobs.addEventListener("click", async (event) => {
     } else if (action === "retry") {
       const job = state.jobs.find((item) => item.id === id);
       if (job && job.url) {
-        await submitUrls([job.url]);
+        await submitUrls([job.url], job.format || state.format);
       }
     } else if (action === "reveal") {
       await api(`/api/jobs/${id}/reveal`, { method: "POST" });
@@ -420,14 +467,15 @@ function filenameFrom(disposition) {
   return plain ? plain[1].trim() : "";
 }
 
-async function directDownload(url) {
+async function directDownload(url, format) {
+  const outputFormat = format === "mp3" ? "mp3" : "mp4";
   const headers = { "Content-Type": "application/json" };
   const key = apiKey();
   if (key) headers["X-API-Key"] = key;
   const res = await fetch("/api/download", {
     method: "POST",
     headers,
-    body: JSON.stringify({ url }),
+    body: JSON.stringify({ url, format: outputFormat }),
   });
   if (!res.ok) {
     let detail = `Download failed (${res.status})`;
@@ -440,10 +488,12 @@ async function directDownload(url) {
   const blob = await res.blob();
   const zipped = blob.type === "application/zip";
   const name = filenameFrom(res.headers.get("Content-Disposition"))
-    || (zipped ? "instagram-videos.zip" : "instagram-video.mp4");
+    || (zipped ? "instagram-videos.zip" : (outputFormat === "mp3" ? "audio.mp3" : "instagram-video.mp4"));
   return {
     id: `direct-${Date.now()}`,
     url,
+    platform: /youtu/.test(url) ? "youtube" : "instagram",
+    format: outputFormat,
     status: "ready",
     stage: "Ready",
     percent: 100,
@@ -457,7 +507,7 @@ async function directDownload(url) {
       index: 0,
       name,
       size: blob.size,
-      mode: zipped ? "zip" : "remux",
+      mode: zipped ? "zip" : (outputFormat === "mp3" ? "audio" : "remux"),
       width: 0,
       height: 0,
     }],
@@ -465,6 +515,66 @@ async function directDownload(url) {
     created_at: Math.floor(Date.now() / 1000),
   };
 }
+
+/* ---------- settings dialog ---------- */
+if (el.openSettings) {
+  el.openSettings.addEventListener("click", () => el.settings.showModal());
+}
+if (el.closeSettings) {
+  el.closeSettings.addEventListener("click", () => el.settings.close());
+}
+el.settings.addEventListener("click", (event) => {
+  // A click on the backdrop lands on the dialog element itself.
+  if (event.target === el.settings) el.settings.close();
+});
+
+/* ---------- focus marker ---------- */
+// :focus and :focus-visible stop matching when the window itself is not
+// focused (for example an automated design probe), so the ring vanished.
+// Mirror the active element onto a data attribute and style that instead.
+function markActiveFocus() {
+  const active = document.activeElement;
+  if (!(active instanceof Element) || active === document.body || active === document.documentElement) {
+    if (document.hasFocus()) {
+      for (const node of document.querySelectorAll("[data-focused]")) {
+        node.removeAttribute("data-focused");
+      }
+    }
+    return;
+  }
+  if (active.hasAttribute("data-focused")) return;
+  for (const node of document.querySelectorAll("[data-focused]")) {
+    if (node !== active) node.removeAttribute("data-focused");
+  }
+  active.setAttribute("data-focused", "");
+}
+
+// Programmatic focus can set activeElement without firing a focus event when
+// the page is not the focused window; poll just enough to catch that.
+setInterval(markActiveFocus, 100);
+// Keyboard tabbing settles before keyup, so mark at once rather than waiting.
+document.addEventListener("keyup", (event) => {
+  if (event.key === "Tab") markActiveFocus();
+}, true);
+
+document.addEventListener("focusin", (event) => {
+  if (!(event.target instanceof Element)) return;
+  for (const node of document.querySelectorAll("[data-focused]")) {
+    if (node !== event.target) node.removeAttribute("data-focused");
+  }
+  event.target.setAttribute("data-focused", "");
+});
+document.addEventListener("focusout", (event) => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  // Keep the ring when the whole window loses focus (probes, app switching);
+  // clear it only when focus has genuinely moved on inside the page.
+  setTimeout(() => {
+    if (document.activeElement !== target && document.hasFocus()) {
+      target.removeAttribute("data-focused");
+    }
+  }, 0);
+});
 
 /* ---------- boot ---------- */
 async function boot() {
@@ -477,8 +587,10 @@ async function boot() {
   if (state.mode === "direct") {
     // Nothing to persist on a stateless host, so the settings panel is unusable.
     el.settings.hidden = true;
-    el.empty.textContent = "Paste a link above and the MP4 comes straight back.";
-    if (el.fineprint) el.fineprint.textContent = "The MP4 downloads straight to your device.";
+    if (el.openSettings) el.openSettings.hidden = true;
+    if (el.modeNote) el.modeNote.textContent = "Converted in the cloud; the file streams back";
+    el.empty.textContent = "Paste a link above and the file comes straight back.";
+    if (el.fineprint) el.fineprint.textContent = "The file downloads straight to your device.";
     return;
   }
   loadSettings();

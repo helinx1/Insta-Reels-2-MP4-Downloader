@@ -83,6 +83,8 @@ def job_to_record(job: Any) -> dict[str, Any]:
     return {
         "id": job.id,
         "url": job.url,
+        "platform": job.platform,
+        "format": job.format,
         "status": job.status,
         "stage": job.stage,
         "progress": job.progress,
@@ -101,7 +103,8 @@ def record_to_job(record: dict[str, Any]) -> Any:
     """Rebuild a read-only Job-like object from a stored record."""
     from .jobs import Job
 
-    job = Job(record["url"], job_id=record["id"])
+    job = Job(record["url"], job_id=record["id"], format=record.get("format", "mp4"))
+    job.platform = record.get("platform", job.platform)
     job.status = record.get("status", "ready")
     job.stage = record.get("stage", "")
     job.progress = float(record.get("progress", 0.0))

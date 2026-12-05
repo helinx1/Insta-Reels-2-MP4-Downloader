@@ -75,6 +75,59 @@ def inspect(path: Path) -> dict:
     }
 
 
+def _mp3_command(ffmpeg: str, src: Path, dst: Path) -> list[str]:
+    """The one ffmpeg call that turns any downloaded audio into MP3."""
+    return [
+        ffmpeg,
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        str(src),
+        "-vn",
+        "-map",
+        "a:0",
+        "-c:a",
+        "libmp3lame",
+        "-b:a",
+        "192k",
+        str(dst),
+    ]
+
+
+def to_mp3(src: Path, dst: Path, on_progress: ProgressFn | None = None) -> dict:
+    """Extract the first audio stream as a 192 kbps MP3."""
+    ffmpeg = _require_ffmpeg()
+    info = inspect(src)
+    if not info["acodec"]:
+        raise ConversionError("This video has no audio track to save.")
+
+    proc = subprocess.run(
+        _mp3_command(ffmpeg, src, dst),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+    if proc.returncode != 0 or not dst.exists() or dst.stat().st_size == 0:
+        tail = " ".join((proc.stderr or "").strip().splitlines()[-3:])[:300]
+        raise ConversionError(f"ffmpeg could not write the MP3: {tail or 'no output'}")
+    if on_progress:
+        on_progress(1.0)
+    return {
+        "mode": "audio",
+        "size": dst.stat().st_size,
+        "duration": info["duration"],
+        "width": 0,
+        "height": 0,
+        "vcodec": None,
+        "acodec": "mp3",
+        "has_video": False,
+    }
+
+
 def to_mp4(src: Path, dst: Path, on_progress: ProgressFn | None = None) -> dict:
     ffmpeg = _require_ffmpeg()
     info = inspect(src)

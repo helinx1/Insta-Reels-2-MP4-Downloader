@@ -8,6 +8,7 @@ import sys
 import time
 from collections import defaultdict, deque
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -63,6 +64,7 @@ async def hardening_middleware(request: Request, call_next):
 
 class UrlIn(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
+    format: Literal["mp4", "mp3"] = "mp4"
 
 
 class SettingsIn(BaseModel):
@@ -89,6 +91,8 @@ def health() -> dict:
         "ok": bool(report["ready"]),
         "tools": report,
         "settings": config.load_settings(),
+        "platforms": ["instagram", "youtube"],
+        "formats": ["mp4", "mp3"],
         "port_scope": "localhost only",
         "mode": "jobs",
     }
@@ -100,7 +104,7 @@ def create_job(body: UrlIn) -> dict:
         url = extractor.normalize_url(body.url)
     except extractor.InvalidUrl as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return manager.create(url).to_dict()
+    return manager.create(url, body.format).to_dict()
 
 
 @app.get("/api/jobs")
@@ -137,7 +141,8 @@ def get_file(job_id: str, index: int) -> FileResponse:
     path = Path(item["path"])
     if not path.exists():
         raise HTTPException(status_code=404, detail="The MP4 was deleted from the downloads folder.")
-    return FileResponse(path, media_type="video/mp4", filename=item["name"])
+    media_type = "audio/mpeg" if path.suffix.lower() == ".mp3" else "video/mp4"
+    return FileResponse(path, media_type=media_type, filename=item["name"])
 
 
 @app.post("/api/jobs/{job_id}/reveal")

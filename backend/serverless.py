@@ -15,6 +15,7 @@ import shutil
 import time
 import zipfile
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse, Response
@@ -36,6 +37,7 @@ app = FastAPI(title="Reel to MP4", version="1.0.0", docs_url=None, redoc_url=Non
 
 class UrlIn(BaseModel):
     url: str = Field(min_length=1, max_length=2048)
+    format: Literal["mp4", "mp3"] = "mp4"
 
 
 def _ensure_executable(configured: str) -> str | None:
@@ -86,7 +88,13 @@ def _clean_old_files() -> None:
 def health() -> dict:
     ready = _tools_ready()
     report = config.tool_report()
-    return {"ok": bool(ready and report["ready"]), "mode": "direct", "tools": report}
+    return {
+        "ok": bool(ready and report["ready"]),
+        "mode": "direct",
+        "platforms": ["instagram", "youtube"],
+        "formats": ["mp4", "mp3"],
+        "tools": report,
+    }
 
 
 @app.post("/api/download")
@@ -103,7 +111,7 @@ def download(body: UrlIn) -> Response:
         )
 
     _clean_old_files()
-    job = Job(url)
+    job = Job(url, format=body.format)
     job.run(config.load_settings())
 
     if job.status != "ready" or not job.files:
@@ -114,9 +122,10 @@ def download(body: UrlIn) -> Response:
 
     files = [Path(item["path"]) for item in job.files]
     if len(files) == 1 and files[0].is_file():
+        media_type = "audio/mpeg" if files[0].suffix.lower() == ".mp3" else "video/mp4"
         return FileResponse(
             files[0],
-            media_type="video/mp4",
+            media_type=media_type,
             filename=str(job.files[0]["name"]),
         )
 

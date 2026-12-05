@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from . import config, converter, downloader
+from . import config, converter, downloader, extractor
 
 ACTIVE_STATUSES = {"queued", "working", "converting"}
 MAX_JOBS = 60
@@ -49,9 +49,11 @@ def unique_path(directory: Path, stem: str, suffix: str = ".mp4") -> Path:
 
 
 class Job:
-    def __init__(self, url: str, job_id: str | None = None) -> None:
+    def __init__(self, url: str, job_id: str | None = None, format: str = "mp4") -> None:
         self.id = job_id or uuid.uuid4().hex[:12]
         self.url = url
+        self.platform = extractor.platform_of(url)
+        self.format = "mp3" if format == "mp3" else "mp4"
         self._archived = False
         self.status = "queued"
         self.stage = "Queued"
@@ -104,7 +106,7 @@ class Job:
         workdir.mkdir(parents=True, exist_ok=True)
         try:
             self.status = "working"
-            self.stage = "Contacting Instagram"
+            self.stage = "Contacting YouTube" if self.platform == "youtube" else "Contacting Instagram"
             result = downloader.run(self, settings, workdir)
             if self.cancel_event.is_set():
                 raise downloader.DownloadCancelled()
@@ -118,7 +120,10 @@ class Job:
 
             sources: list[Path] = result["files"]
             total = len(sources)
-            stem = safe_stem(result.get("title"))
+            fallback = f"{self.platform}-{'audio' if self.format == 'mp3' else 'video'}"
+            stem = safe_stem(result.get("title"), fallback=fallback)
+            suffix = ".mp3" if self.format == "mp3" else ".mp4"
+            verb = "Extracting MP3" if self.format == "mp3" else "Converting to MP4"
             produced: list[dict[str, Any]] = []
 
             self.status = "converting"
@@ -130,22 +135,21 @@ class Job:
                     self.set_progress(f"Converting {index + 1}/{total}", 0.85 + 0.15 * index / total)
                 else:
                     name_stem = stem
-                    self.set_progress("Converting to MP4", 0.85)
+                    self.set_progress(verb, 0.85)
 
-                target = unique_path(config.DOWNLOADS_DIR, name_stem)
+                target = unique_path(config.DOWNLOADS_DIR, name_stem, suffix)
 
                 def _progress(fraction: float, _index: int = index, _total: int = total) -> None:
                     self.set_progress(
-                        f"Converting {_index + 1}/{_total}" if _total > 1 else "Converting to MP4",
+                        f"Converting {_index + 1}/{_total}" if _total > 1 else verb,
                         0.85 + 0.15 * ((_index + fraction) / _total),
                     )
 
-                converted = converter.to_mp4(
-                    source,
-                    target,
-                    on_progress=_progress,
-                )
-                # Instagram doesn't always report a duration; the converter just measured one.
+                if self.format == "mp3":
+                    converted = converter.to_mp3(source, target, on_progress=_progress)
+                else:
+                    converted = converter.to_mp4(source, target, on_progress=_progress)
+                # The source site doesn't always report a duration; the converter just measured one.
                 self.set_meta(duration=converted.get("duration") or None)
                 produced.append(
                     {
@@ -173,7 +177,7 @@ class Job:
         except Exception as exc:  # noqa: BLE001 - surfaced to the UI verbatim
             message = str(exc).strip() or exc.__class__.__name__
             self.error = message[:600]
-            self.hint = downloader.friendly_error(message)
+            self.hint = downloader.friendly_error(message, self.platform)
             self.status = "error"
             self.stage = "Failed"
             self.progress = 0.0
@@ -185,6 +189,8 @@ class Job:
         return {
             "id": self.id,
             "url": self.url,
+            "platform": self.platform,
+            "format": self.format,
             "status": self.status,
             "stage": self.stage,
             "progress": round(self.progress, 4),
@@ -238,8 +244,8 @@ class JobManager:
         except Exception:  # noqa: BLE001 - persistence is best-effort
             pass
 
-    def create(self, url: str) -> Job:
-        job = Job(url)
+    def create(self, url: str, format: str = "mp4") -> Job:
+        job = Job(url, format=format)
         with self._lock:
             self._jobs[job.id] = job
             self._order.append(job.id)
