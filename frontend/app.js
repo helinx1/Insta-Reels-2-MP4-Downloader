@@ -47,9 +47,20 @@ const el = {
   previewThumb: document.getElementById("previewThumb"),
   previewTitle: document.getElementById("previewTitle"),
   previewMeta: document.getElementById("previewMeta"),
+  historyPanel: document.getElementById("historyPanel"),
+  historyList: document.getElementById("historyList"),
+  historyEmpty: document.getElementById("historyEmpty"),
+  historySearch: document.getElementById("historySearch"),
+  historyPlatform: document.getElementById("historyPlatform"),
+  historyClear: document.getElementById("historyClear"),
 };
 
-const state = { jobs: [], timer: null, ticking: false, mode: "jobs", format: "mp4" };
+const state = { jobs: [], timer: null, ticking: false, mode: "jobs", format: "mp4", history: [], historyQuery: "", historyPlatform: pagePlatform() };
+
+function pagePlatform() {
+  const page = document.documentElement.dataset.page;
+  return page === "youtube" || page === "instagram" ? page : "";
+}
 
 function formatLabel(value) {
   return value === "mp3" ? "MP3" : "MP4";
@@ -244,6 +255,169 @@ function render() {
   wireThumbnails();
 }
 
+/* ---------- history ---------- */
+async function loadHistory(refresh = false) {
+  if (state.mode === "direct" || !el.historyList) return;
+  if (refresh) state.history = [];
+  const params = new URLSearchParams();
+  if (state.historyPlatform) params.set("platform", state.historyPlatform);
+  if (state.historyQuery) params.set("q", state.historyQuery);
+  const query = params.toString() ? `?${params}` : "";
+  try {
+    const data = await api(`/api/history${query}`);
+    state.history = data.history || [];
+  } catch (_) {
+    state.history = [];
+  }
+  renderHistory();
+}
+
+function fmtWhen(timestamp) {
+  if (!timestamp) return "";
+  const date = new Date(timestamp * 1000);
+  const today = new Date();
+  const sameDay = date.toDateString() === today.toDateString();
+  const yesterday = new Date(today);
+  yesterday.setDate(today.getDate() - 1);
+  if (sameDay) return `Today ${date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`;
+  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return date.toLocaleDateString([], { month: "short", day: "numeric", year: "numeric" });
+}
+
+function historyHtml(row) {
+  const format = row.format === "mp3" ? "mp3" : "mp4";
+  const platform = row.platform === "youtube" ? "YouTube" : "Instagram";
+  const title = row.title || titleFromUrl(row.url) || "Instagram or YouTube video";
+  const metaBits = [platform, formatLabel(format)];
+  if (row.uploader && row.uploader.toLowerCase() !== platform.toLowerCase()) metaBits.push(row.uploader);
+  if (row.duration) metaBits.push(fmtDuration(row.duration));
+  const when = fmtWhen(row.created_at);
+  if (when) metaBits.push(when);
+  const files = row.files || [];
+  const fileButtons = files.map((file) => {
+    const label = files.length > 1 ? `Save part ${file.index + 1}` : `Save ${formatLabel(format)}`;
+    return `<a class="btn btn--primary" href="/api/jobs/${esc(row.id)}/files/${file.index}"
+      download="${esc(file.name)}"
+      title="${esc(file.name)} (${esc(fmtSize(file.size))}, ${esc(file.mode)})">${label}</a>`;
+  }).join("");
+  const retryLabel = row.status === "error" || row.status === "cancelled" ? "Try again" : "Download again";
+  const errorBlock = row.error ? `<p class="error">${esc(row.error)}</p>` : "";
+  const hintBlock = row.hint ? `<p class="hint">${esc(row.hint)}</p>` : "";
+  return `<article class="card history-card">
+    <div class="thumb">${row.thumbnail && /(^|\/\/)(i\.ytimg\.com|img\.youtube\.com|yt3\.)/.test(row.thumbnail)
+      ? `<img src="${esc(row.thumbnail)}" alt="" referrerpolicy="no-referrer" decoding="async">`
+      : PLAY_ICON}</div>
+    <div class="card-body">
+      <p class="chip-row"><span class="chip chip-${esc(row.status)}">${esc(chipLabel(row.status))}</span></p>
+      <p class="card-title">${esc(title)}</p>
+      <p class="meta">${metaBits.map((bit) => `<span>${esc(bit)}</span>`).join("")}</p>
+      ${errorBlock}
+      ${hintBlock}
+    </div>
+    <div class="actions">${fileButtons}
+      <button class="btn btn--quiet" data-history-action="retry" data-id="${esc(row.id)}">${retryLabel}</button>
+      <button class="btn btn--quiet btn--danger" data-history-action="delete" data-id="${esc(row.id)}">Forget</button>
+    </div>
+  </article>`;
+}
+
+function titleFromUrl(url) {
+  try {
+    const path = new URL(url).pathname;
+    const code = path.split("/").filter(Boolean).pop();
+    return code ? decodeURIComponent(code) : "";
+  } catch (_) {
+    return "";
+  }
+}
+
+function renderHistory() {
+  if (!el.historyList) return;
+  const rows = state.history || [];
+  const known = new Set(state.jobs.map((job) => job.id));
+  const visible = rows.filter((row) => !known.has(row.id));
+  // Jobs restored from storage on boot also live in the session list; when
+  // nothing new has been downloaded yet, mirror them here so the saved
+  // section (and its search) is never empty just because of that restore.
+  const restoredOnly = state.jobs.length > 0 && state.jobs.every((job) => job.archived);
+  const shown = restoredOnly ? rows : visible;
+  el.historyList.innerHTML = shown.map(historyHtml).join("");
+  el.historyList.hidden = shown.length === 0;
+  if (el.historyEmpty) {
+    el.historyEmpty.hidden = shown.length > 0;
+    if (state.historyQuery) {
+      el.historyEmpty.textContent = "Nothing in your history matches that search.";
+    } else if (state.historyPlatform) {
+      el.historyEmpty.textContent = `No ${state.historyPlatform === "youtube" ? "YouTube" : "Instagram"} downloads saved yet. Finished files stay here after a restart.`;
+    } else {
+      el.historyEmpty.textContent = "Finished downloads will stay here after a restart.";
+    }
+  }
+  wireThumbnailsIn(el.historyList);
+}
+
+function wireThumbnailsIn(root) {
+  for (const img of root.querySelectorAll(".thumb img")) {
+    const fail = () => { img.parentElement.innerHTML = PLAY_ICON; };
+    if (img.complete && img.naturalWidth === 0) fail();
+    else img.addEventListener("error", fail, { once: true });
+  }
+}
+
+if (el.historyList) {
+  el.historyList.addEventListener("click", async (event) => {
+    const button = event.target.closest("button[data-history-action]");
+    if (!button) return;
+    const { action, id } = button.dataset;
+    button.disabled = true;
+    try {
+      if (action === "retry") {
+        const job = await api(`/api/history/${id}/retry`, { method: "POST" });
+        state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
+        render();
+        schedule();
+        document.getElementById("downloads")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } else if (action === "delete") {
+        await api(`/api/history/${id}`, { method: "DELETE" });
+        state.history = state.history.filter((row) => row.id !== id);
+        renderHistory();
+      }
+    } catch (error) {
+      toast(error.message);
+      button.disabled = false;
+    }
+  });
+}
+
+if (el.historySearch) {
+  let historyTimer = null;
+  el.historySearch.addEventListener("input", () => {
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(() => {
+      state.historyQuery = el.historySearch.value.trim();
+      loadHistory();
+    }, 250);
+  });
+}
+
+if (el.historyPlatform) {
+  el.historyPlatform.value = state.historyPlatform || "";
+  el.historyPlatform.addEventListener("change", () => {
+    state.historyPlatform = el.historyPlatform.value;
+    loadHistory();
+  });
+}
+
+if (el.historyClear) {
+  el.historyClear.addEventListener("click", () => {
+    if (el.historySearch) el.historySearch.value = "";
+    state.historyQuery = "";
+    state.historyPlatform = pagePlatform() || "";
+    if (el.historyPlatform) el.historyPlatform.value = state.historyPlatform;
+    loadHistory();
+  });
+}
+
 /* ---------- polling ---------- */
 function hasActive() {
   return state.jobs.some((job) => ACTIVE.has(job.status));
@@ -269,6 +443,8 @@ async function poll() {
     state.ticking = false;
     schedule();
   }
+  state.restoredOnly = state.jobs.length > 0 && state.jobs.every((job) => job.archived);
+  if (!hasActive()) loadHistory();
 }
 
 /* ---------- actions ---------- */
@@ -340,7 +516,14 @@ setFormat("mp4");
 el.url.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
     el.url.value = "";
+    el.url.dispatchEvent(new Event("input", { bubbles: true }));
     event.preventDefault();
+    return;
+  }
+  // Enter submits (single-line habit); Shift+Enter adds the next link
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    el.form.requestSubmit();
   }
 });
 
@@ -400,13 +583,16 @@ function hidePreview() {
 el.url.addEventListener("input", () => {
   clearTimeout(previewTimer);
   hidePreview();
-  const value = el.url.value.trim();
-  if (!LINK_RE.test(value) || /\s/.test(value)) return;
+  // grow the textarea with its content (capped so 20 links don't eat the hero)
+  el.url.rows = Math.min(6, Math.max(1, el.url.value.split("\n").filter((l) => l.trim()).length || 1));
+  const firstLink = el.url.value.split(/[\s,]+/).find((s) => s.trim());
+  if (!firstLink || !LINK_RE.test(firstLink)) return;
+  const single = !/\s/.test(el.url.value.trim());
   previewTimer = setTimeout(async () => {
     const seq = ++previewSeq;
     try {
-      const data = await api("/api/preview", { method: "POST", body: JSON.stringify({ url: value }) });
-      if (seq === previewSeq) showPreview(data);
+      const data = await api("/api/preview", { method: "POST", body: JSON.stringify({ url: firstLink.trim() }) });
+      if (seq === previewSeq && single) showPreview(data);
     } catch (_) {
       /* bad link: the preview stays hidden; the submit reports the real error */
     }
@@ -439,6 +625,7 @@ el.jobs.addEventListener("click", async (event) => {
       render();
     }
     if (action !== "delete") await poll();
+    if (!hasActive()) loadHistory();
   } catch (error) {
     toast(error.message);
     button.disabled = false;
@@ -660,10 +847,12 @@ async function boot() {
     if (el.modeNote) el.modeNote.textContent = "Converted in the cloud; the file streams back";
     el.empty.textContent = "Paste a link above and the file comes straight back.";
     if (el.fineprint) el.fineprint.textContent = "The file downloads straight to your device.";
+    if (el.historyPanel) el.historyPanel.hidden = true;
     return;
   }
   loadSettings();
   poll();
+  loadHistory();
 }
 
 boot();

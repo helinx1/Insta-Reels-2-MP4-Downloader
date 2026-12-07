@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import time
 from pathlib import Path
 
@@ -98,6 +100,64 @@ def test_prune_keeps_only_the_latest_rows(history_db: Path) -> None:
     # the newest ten survive
     assert loaded[0]["title"] == "Clip 29"
     assert loaded[-1]["title"] == "Clip 20"
+
+
+def test_legacy_schema_rows_are_migrated(history_db: Path) -> None:
+    """The on-disk jobs.db predates the flat schema: id/url/status/data.
+
+    Rows from the old JSON-blob layout must be readable, and writes must not
+    crash against that older table.
+    """
+    db = sqlite3.connect(history_db)
+    db.execute(
+        """
+        CREATE TABLE jobs (
+            id TEXT PRIMARY KEY,
+            url TEXT NOT NULL,
+            status TEXT NOT NULL,
+            data TEXT NOT NULL,
+            created_at REAL NOT NULL
+        )
+        """
+    )
+    legacy = {
+        "id": "legacy1",
+        "url": "https://www.youtube.com/watch?v=legacy12345"[0:54],
+        "platform": "youtube",
+        "format": "mp4",
+        "status": "ready",
+        "stage": "Ready",
+        "progress": 1.0,
+        "title": "Old clip",
+        "uploader": "oldtimer",
+        "thumbnail": None,
+        "duration": 12.0,
+        "error": None,
+        "hint": None,
+        "files": [{
+            "index": 0, "name": "old.mp4", "path": "C:/downloads/old.mp4",
+            "size": 99, "mode": "remux", "width": 720, "height": 1280,
+        }],
+        "created_at": 1000.0,
+    }
+    db.execute(
+        "INSERT INTO jobs VALUES (?, ?, ?, ?, ?)",
+        (legacy["id"], legacy["url"], "ready", json.dumps(legacy), 1000.0),
+    )
+    db.commit()
+    db.close()
+
+    loaded = storage.load_jobs()
+    assert [r["id"] for r in loaded] == ["legacy1"]
+    assert loaded[0]["title"] == "Old clip"
+    assert loaded[0]["platform"] == "youtube"
+    assert loaded[0]["files"][0]["name"] == "old.mp4"
+
+    # a write against the migrated table still works
+    newer = _finished_job("https://www.youtube.com/watch?v=abc", "New clip")
+    storage.save_job(storage.job_to_record(newer))
+    titles = [r["title"] for r in storage.load_jobs()]
+    assert "New clip" in titles and "Old clip" in titles
 
 
 def test_record_to_job_restores_a_browsable_job(history_db: Path) -> None:

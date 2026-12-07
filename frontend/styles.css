@@ -426,7 +426,7 @@ input[type="checkbox"]:focus-visible { outline-color: var(--ink); }
 
 .composer-row {
   display: flex;
-  align-items: stretch;
+  align-items: flex-start;
   gap: 8px;
   padding: 8px;
 }
@@ -434,13 +434,17 @@ input[type="checkbox"]:focus-visible { outline-color: var(--ink); }
 #url {
   flex: 1 1 auto;
   min-width: 0;
+  min-height: 0;
   padding: 12px 8px;
   font-family: var(--font-text);
   font-size: 16px;
+  line-height: 1.5;
   color: var(--ink);
   background: transparent;
   border: 0;
   border-radius: 0;
+  resize: none;
+  overflow-y: auto;
 }
 
 #url::placeholder { color: var(--muted); }
@@ -847,6 +851,57 @@ input[type="checkbox"]:focus-visible { outline-color: var(--ink); }
 
 /* downloads */
 .downloads { overflow: hidden; }
+
+/* history section reuses .downloads layout */
+.history-section .wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+}
+
+.history-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px 32px;
+  flex-wrap: wrap;
+}
+
+.history-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px 10px;
+  flex-wrap: wrap;
+}
+
+.history-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.history-search,
+.history-platform {
+  min-height: 44px;
+  padding: 0 12px;
+  font-family: var(--font-text);
+  font-size: 15px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+}
+
+.history-search { width: min(220px, 100%); }
+
+.history-panel {
+  grid-column: auto;
+  min-height: 240px;
+}
+
+.history-list { overflow-y: auto; }
 
 .downloads .wrap {
   display: grid;
@@ -1480,6 +1535,18 @@ input[type="checkbox"] {
   .flow-note { font-size: 15px; }
 
   .downloads-note { font-size: 15px; }
+
+  /* history toolbar: stack on mobile so every control runs edge-to-edge */
+  .history-head { flex-direction: column; align-items: flex-start; }
+
+  .history-tools { width: 100%; flex-direction: column; }
+
+  .history-tools .history-label { display: none; }
+
+  .history-search,
+  .history-platform { width: 100%; }
+
+  #historyClear { width: 100%; }
 
   .card {
     grid-template-columns: minmax(0, 62px) minmax(0, 1fr);

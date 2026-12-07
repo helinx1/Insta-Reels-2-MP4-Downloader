@@ -126,6 +126,16 @@ def retry_from_history(job_id: str) -> dict:
     return manager.create(record["url"], record.get("format") or "mp4").to_dict()
 
 
+@app.delete("/api/history/{job_id}")
+def delete_history_row(job_id: str) -> dict:
+    from . import storage
+
+    if not next((r for r in storage.load_jobs() if r["id"] == job_id), None):
+        raise HTTPException(status_code=404, detail="That download isn't in the history.")
+    storage.delete_job(job_id)
+    return {"deleted": job_id}
+
+
 @app.post("/api/jobs", status_code=202)
 def create_job(body: UrlIn) -> dict:
     try:

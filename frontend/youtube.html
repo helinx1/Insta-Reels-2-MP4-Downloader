@@ -55,8 +55,8 @@
           <form id="form" class="composer" autocomplete="off">
             <label class="url-label" for="url">Video link</label>
             <div class="composer-row">
-              <input id="url" type="text" name="url" inputmode="url" autocomplete="off"
-                placeholder="Paste a YouTube link" spellcheck="false">
+              <textarea id="url" name="url" rows="1" autocomplete="off"
+                placeholder="Paste a YouTube link, or several, one per line" spellcheck="false"></textarea>
               <button type="button" class="btn btn--quiet" id="pasteBtn">Paste</button>
               <button type="submit" id="go" class="btn btn--primary">Convert to MP4</button>
             </div>
@@ -96,6 +96,32 @@
           <div class="app-bar"><span class="app-title">This session</span><span class="app-state">On this computer</span></div>
           <div id="jobs" class="jobs"></div>
           <p class="empty" id="empty">No files yet. Paste a link to start.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section downloads history-section" id="history" aria-labelledby="history-title">
+      <div class="wrap">
+        <div class="history-head">
+          <div>
+            <h2 id="history-title">Downloads on this computer</h2>
+            <p class="downloads-note">Finished downloads stay here after a restart.</p>
+          </div>
+          <div class="history-tools">
+            <label class="history-label" for="historySearch">Search</label>
+            <input id="historySearch" class="history-search" type="search" placeholder="Title or uploader" autocomplete="off">
+            <label class="history-label" for="historyPlatform">Source</label>
+            <select id="historyPlatform" class="history-platform">
+              <option value="">All</option>
+              <option value="instagram">Instagram</option>
+              <option value="youtube">YouTube</option>
+            </select>
+            <button type="button" class="btn btn--quiet" id="historyClear">Reset</button>
+          </div>
+        </div>
+        <div class="job-panel app-frame history-panel" id="historyPanel" data-ui role="region" aria-label="Saved downloads">
+          <div id="historyList" class="jobs history-list"></div>
+          <p class="empty" id="historyEmpty">Finished downloads will stay here after a restart.</p>
         </div>
       </div>
     </section>

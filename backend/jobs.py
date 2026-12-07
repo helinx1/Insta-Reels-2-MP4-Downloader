@@ -217,6 +217,7 @@ class Job:
                 for item in self.files
             ],
             "created_at": self.created_at,
+            "archived": bool(getattr(self, "_archived", False)),
         }
 
     def file_at(self, index: int) -> dict[str, Any] | None:

@@ -70,3 +70,18 @@ def test_retry_unknown_history_row_404s(history_db) -> None:
     with pytest.raises(HTTPException) as exc:
         main.retry_from_history("nope")
     assert exc.value.status_code == 404
+
+
+def test_delete_history_removes_the_row(history_db) -> None:
+    storage.save_job(_record("job1", "https://www.youtube.com/watch?v=abc", "Clip"))
+    result = main.delete_history_row("job1")
+    assert result == {"deleted": "job1"}
+    assert storage.load_jobs() == []
+
+
+def test_delete_unknown_history_row_404s(history_db) -> None:
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException) as exc:
+        main.delete_history_row("nope")
+    assert exc.value.status_code == 404
