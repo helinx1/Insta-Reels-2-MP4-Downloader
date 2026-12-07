@@ -79,6 +79,7 @@ html[data-page="instagram"] {
   --danger-ink: #150e18;
   --danger-soft: #ff6b6b18;
   --danger-line: #ff6b6b55;
+  --nav-tint: #e1306c24;
 }
 
 /* YouTube: the logo's near-black ground and its red */
@@ -104,6 +105,7 @@ html[data-page="youtube"] {
   --danger-ink: #0f0f0f;
   --danger-soft: #ff8a8018;
   --danger-line: #ff8a8055;
+  --nav-tint: #ff000024;
 }
 
 /* aliases the moment kit reads */
@@ -200,9 +202,25 @@ input[type="checkbox"]:focus-visible { outline-color: var(--ink); }
   inset: 0 0 auto;
   z-index: 10;
   height: var(--nav);
-  background: var(--bg);
+  /* each converter's header carries its platform colour */
+  background: linear-gradient(180deg, var(--nav-tint, transparent) 0%, var(--bg) 100%);
   border-bottom: 1px solid var(--line);
+  border-image: linear-gradient(90deg, var(--grad)) 1;
 }
+
+.brand-platform {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 12px;
+  border-left: 1px solid var(--line-strong);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.brand-platform img { width: 20px; height: 20px; display: block; }
 
 .nav-inner {
   display: flex;
@@ -1389,6 +1407,8 @@ input[type="checkbox"] {
   .brand-logo { width: 20px; height: 20px; }
 
   .topnav { gap: 0 14px; }
+
+  .brand-platform { display: none; }
 
   .platform-switch span { display: none; }
 
