@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en" data-type="software" data-page="instagram" data-radius="sharp" data-buttons="solid">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Instagram Reel Downloader: reels to MP4 or MP3</title>
+  <meta name="description" content="Paste an Instagram reel link and save the video as a 1080p MP4, or the audio as a 192 kbps MP3.">
+  <meta name="page-type" content="software">
+  <meta name="site-kind" content="software">
+  <meta name="theme-color" content="#150e18">
+  <meta property="og:title" content="Instagram Reel Downloader: reels to MP4 or MP3">
+  <meta property="og:description" content="Paste a reel link. Keep the video as an MP4, or take the audio as an MP3.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="assets/instagram.svg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="assets/instagram.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Funnel+Sans:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="modulepreload" href="assets/moments/moments.js">
+  <link rel="modulepreload" href="assets/moments/lib.js">
+  <link rel="modulepreload" href="assets/moments/liquid-type/moment.js">
+  <script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+  <script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+</head>
+<body>
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="skip-link" href="#main">Skip to content</a>
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/app.svg" alt="" width="22" height="22">Reel Downloader</a>
+      <nav class="topnav" aria-label="Page">
+        <a href="#downloads">Downloads</a>
+        <a href="#flow">Link to file</a>
+        <a class="platform-switch" href="youtube.html" aria-label="YouTube converter"><img src="assets/youtube.svg" alt="" width="16" height="16"><span>YouTube</span></a>
+        <button type="button" class="topnav-btn" id="openSettings">Settings</button>
+      </nav>
+      <p class="mode-note" id="modeNote">Nothing leaves this computer</p>
+    </div>
+  </header>
+
+  <main id="main">
+    <section class="hero" data-enter aria-labelledby="hero-title">
+      <div class="wrap hero-grid">
+        <div class="hero-text">
+          <div class="hero-copy">
+            <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span>Instagram &middot; Reels, feed and IGTV</p>
+            <h1 id="hero-title">Instagram reels to MP4 or MP3.</h1>
+            <p class="lede">Paste a public reel link. Keep the video as a 1080p MP4, or take the audio as a 192 kbps MP3. No account, no watermark.</p>
+            <p class="facts">No account &middot; No watermark &middot; 1080p MP4 &middot; 192 kbps MP3</p>
+          </div>
+
+          <div class="hero-panel">
+          <form id="form" class="composer" autocomplete="off">
+            <label class="url-label" for="url">Reel link</label>
+            <div class="composer-row">
+              <input id="url" type="text" name="url" inputmode="url" autocomplete="off"
+                placeholder="Paste an Instagram reel link" spellcheck="false">
+              <button type="button" class="btn btn--quiet" id="pasteBtn">Paste</button>
+              <button type="submit" id="go" class="btn btn--primary">Convert to MP4</button>
+            </div>
+            <fieldset class="formats">
+              <legend class="sr-only">Output format</legend>
+              <label class="format">
+                <span>MP4 <em>video</em></span>
+                <input type="radio" name="format" value="mp4" checked>
+              </label>
+              <label class="format">
+                <span>MP3 <em>audio</em></span>
+                <input type="radio" name="format" value="mp3">
+              </label>
+            </fieldset>
+            <p class="form-status" id="formStatus" role="status" data-form-status></p>
+            <div class="preview" id="preview" hidden data-preview>
+              <img id="previewThumb" src="assets/app.svg" alt="" decoding="async" referrerpolicy="no-referrer">
+              <div class="preview-body">
+                <p class="preview-title" id="previewTitle"></p>
+                <p class="preview-meta" id="previewMeta"></p>
+              </div>
+            </div>
+          </form>
+          <p class="fineprint" id="fineprint">Files land in <code>downloads/</code> on this computer.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section downloads" id="downloads" aria-labelledby="downloads-title">
+      <div class="wrap">
+        <div class="downloads-head">
+          <h2 id="downloads-title">Downloads</h2>
+          <p class="downloads-note">Finished files are written to <code>downloads/</code>.</p>
+        </div>
+        <div class="job-panel app-frame" data-ui role="region" aria-label="Downloads from this session">
+          <div class="app-bar"><span class="app-title">This session</span><span class="app-state">On this computer</span></div>
+          <div id="jobs" class="jobs"></div>
+          <p class="empty" id="empty">No files yet. Paste a link to start.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="section flow" id="flow" aria-labelledby="flow-title">
+      <div class="wrap">
+        <h2 class="flow-type mo-lt__type" id="flow-title" data-moment="liquid-type">Link to file</h2>
+        <p class="section-lede">Paste the link. The stream is fetched, encoded once and written to <code>downloads/</code>.</p>
+        <ol class="flow-steps">
+          <li>
+            <p class="flow-step-title"><span class="flow-n" aria-hidden="true">01</span>Paste the link</p>
+            <p>A public reel, feed video or IGTV post opens straight away.</p>
+          </li>
+          <li>
+            <p class="flow-step-title"><span class="flow-n" aria-hidden="true">02</span>Fetch the stream</p>
+            <p>The post's own video and audio are read once, straight from Instagram.</p>
+          </li>
+          <li>
+            <p class="flow-step-title"><span class="flow-n" aria-hidden="true">03</span>Write the file</p>
+            <p>One MP4 with H.264 and AAC, or one MP3 at 192 kbps.</p>
+          </li>
+        </ol>
+        <p class="flow-note"><img src="assets/instagram.svg" alt="" width="22" height="22">Nothing leaves this computer. A private post needs cookies from an account that follows it.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="colophon closing">
+    <div class="wrap footer-inner">
+      <div class="footer-close">
+        <div class="footer-call">
+          <h2>Save your next reel.</h2>
+          <a class="btn btn--primary" href="#main">Convert to MP4</a>
+        </div>
+
+        <div class="footer-side">
+          <p class="how-label">What comes back</p>
+          <div class="output-grid">
+            <article class="format-card">
+              <div class="format-card-head"><span class="format-tag">MP4</span><span class="format-kind">video</span></div>
+              <h3>The reel, ready to play.</h3>
+              <p>H.264 video with AAC audio, up to 1080p. The file plays while it downloads.</p>
+              <ul class="facts-list">
+                <li>H.264 video + AAC audio</li>
+                <li>Faststart container</li>
+              </ul>
+            </article>
+            <article class="format-card">
+              <div class="format-card-head"><span class="format-tag">MP3</span><span class="format-kind">audio</span></div>
+              <h3>The sound, at 192 kbps.</h3>
+              <p>The first audio track, encoded once. No video stream is kept.</p>
+              <ul class="facts-list">
+                <li>192 kbps constant bitrate</li>
+                <li>Audio only</li>
+              </ul>
+            </article>
+          </div>
+        </div>
+      </div>
+      <div class="footer-legal">
+        <p>Download only what you have the right to keep.</p>
+        <p class="trademark">Instagram and YouTube are trademarks of their respective owners.</p>
+      </div>
+    </div>
+  </footer>
+
+  <dialog id="settings" class="settings" aria-labelledby="settings-title">
+    <div class="settings-head">
+      <h2 id="settings-title">Cookies &amp; advanced</h2>
+      <button type="button" id="closeSettings" class="btn btn--quiet">Close</button>
+    </div>
+    <div class="settings-body">
+      <div class="grid">
+        <label class="field">
+          <span>Cookies from browser</span>
+          <select id="browser">
+            <option value="none">No cookies</option>
+            <option value="firefox">Firefox (recommended)</option>
+            <option value="chrome">Chrome</option>
+            <option value="edge">Edge</option>
+            <option value="brave">Brave</option>
+            <option value="chromium">Chromium</option>
+            <option value="opera">Opera</option>
+            <option value="vivaldi">Vivaldi</option>
+          </select>
+        </label>
+
+        <label class="field">
+          <span>Advanced</span>
+          <span class="check">
+            <input type="checkbox" id="impersonate">
+            Impersonate a browser fingerprint
+          </span>
+        </label>
+      </div>
+
+      <p class="help">
+        Private Instagram posts need a logged-in session. Recent Chrome and Edge builds encrypt their cookie
+        store on Windows, so <strong>Firefox</strong> is the source that reliably works.
+      </p>
+
+      <label class="field">
+        <span>Or paste a <code>cookies.txt</code> in Netscape format</span>
+        <textarea id="cookies" rows="4" spellcheck="false" placeholder="# Netscape HTTP Cookie File"></textarea>
+      </label>
+
+      <div class="row">
+        <button type="button" id="saveSettings" class="btn btn--quiet">Save settings</button>
+        <button type="button" id="saveCookies" class="btn btn--quiet">Save cookies.txt</button>
+        <button type="button" id="clearCookies" class="btn btn--quiet btn--danger">Delete cookies.txt</button>
+        <span class="status" id="settingsStatus"></span>
+      </div>
+
+      <p class="help tools" id="tools"></p>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+  <script src="app.js"></script>
+  <script type="module" src="assets/moments/moments.js"></script>
+</body>
+</html>

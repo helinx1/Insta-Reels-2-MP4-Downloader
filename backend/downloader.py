@@ -95,6 +95,47 @@ def _impersonate_target() -> Any:
         return None
 
 
+def preview(url: str, settings: dict[str, Any]) -> dict[str, Any]:
+    """Fetch title/thumbnail/duration for a link without downloading it."""
+    platform = extractor.platform_of(url)
+    options: dict[str, Any] = {
+        "quiet": True,
+        "no_warnings": True,
+        "noprogress": True,
+        "noplaylist": True,
+        "skip_download": True,
+        "playlist_items": "1",
+        "logger": _QuietLogger(),
+        "socket_timeout": 20,
+    }
+    if settings.get("use_cookiefile") and config.COOKIES_FILE.exists():
+        options["cookiefile"] = str(config.COOKIES_FILE)
+    browser = settings.get("cookies_from_browser") or "none"
+    if browser != "none" and browser in config.BROWSERS:
+        options["cookiesfrombrowser"] = (browser,)
+    if settings.get("impersonate"):
+        target = _impersonate_target()
+        if target is not None:
+            options["impersonate"] = target
+
+    try:
+        with YoutubeDL(options) as ydl:
+            info = ydl.extract_info(url, download=False)
+    except Exception as exc:
+        message = friendly_error(str(exc), platform) or clean_error(str(exc))
+        raise DownloadError(message) from exc
+
+    first = (info.get("entries") or [info])[0] or {}
+    return {
+        "url": url,
+        "platform": platform,
+        "title": info.get("title") or first.get("title") or "Untitled",
+        "uploader": info.get("uploader") or first.get("uploader") or info.get("channel"),
+        "thumbnail": info.get("thumbnail") or first.get("thumbnail"),
+        "duration": info.get("duration") or first.get("duration"),
+    }
+
+
 def _build_options(job, settings: dict[str, Any], workdir: Path) -> dict[str, Any]:
     platform = getattr(job, "platform", None) or extractor.platform_of(job.url)
     output_format = getattr(job, "format", "mp4")

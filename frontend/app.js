@@ -42,6 +42,11 @@ const el = {
   settingsStatus: document.getElementById("settingsStatus"),
   tools: document.getElementById("tools"),
   fineprint: document.getElementById("fineprint"),
+  pasteBtn: document.getElementById("pasteBtn"),
+  preview: document.getElementById("preview"),
+  previewThumb: document.getElementById("previewThumb"),
+  previewTitle: document.getElementById("previewTitle"),
+  previewMeta: document.getElementById("previewMeta"),
 };
 
 const state = { jobs: [], timer: null, ticking: false, mode: "jobs", format: "mp4" };
@@ -148,9 +153,12 @@ function cardHtml(job) {
   if (job.status === "cancelled") classes.push("is-cancelled");
 
   const format = job.format === "mp3" ? "mp3" : "mp4";
+  const platform = job.platform === "youtube" ? "YouTube" : "Instagram";
   const title = job.title || "Instagram or YouTube video";
-  const metaBits = [formatLabel(format)];
-  if (job.uploader) metaBits.push(job.uploader);
+  const metaBits = [platform, formatLabel(format)];
+  // The uploader often repeats the platform name (Instagram's own account);
+  // only add it when it carries new information.
+  if (job.uploader && job.uploader.toLowerCase() !== platform.toLowerCase()) metaBits.push(job.uploader);
   if (job.duration) metaBits.push(fmtDuration(job.duration));
   if (job.files && job.files.length > 1) metaBits.push(`${job.files.length} videos`);
 
@@ -200,7 +208,7 @@ function cardHtml(job) {
     actionBits.push(`<button class="btn btn--quiet" data-action="retry" data-id="${esc(job.id)}">Retry</button>`);
   }
   actionBits.push(`<button class="btn btn--quiet btn--danger" data-action="delete" data-id="${esc(job.id)}"
-    title="Stops the download and deletes the MP4">Remove</button>`);
+    title="Stops the download and deletes the ${formatLabel(format)}">Remove</button>`);
 
   return `<article class="${classes.join(" ")}">
     <div class="thumb">${job.thumbnail && /(^|\/\/)(i\.ytimg\.com|img\.youtube\.com|yt3\.)/.test(job.thumbnail)
@@ -274,6 +282,7 @@ async function submitUrls(urls, format = state.format) {
   const errors = [];
   try {
     el.url.value = "";
+    hidePreview();
     for (const url of list) {
       try {
         if (state.mode === "direct") {
@@ -341,10 +350,67 @@ el.url.addEventListener("focus", async () => {
     const text = await navigator.clipboard.readText();
     if (text && /instagram\.com|youtu\.be|youtube\.com/i.test(text)) {
       el.url.value = text.trim();
+      el.url.dispatchEvent(new Event("input"));
     }
   } catch (_) {
     /* clipboard not available */
   }
+});
+
+if (el.pasteBtn) {
+  el.pasteBtn.addEventListener("click", async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        el.url.value = text.trim();
+        el.url.dispatchEvent(new Event("input"));
+        el.url.focus();
+      }
+    } catch (_) {
+      el.url.focus();
+    }
+  });
+}
+
+/* ---------- link preview ---------- */
+const LINK_RE = /instagram\.com|instagr\.am|ig\.me|youtu\.be|youtube\.com/i;
+let previewTimer = null;
+let previewSeq = 0;
+
+function showPreview(data) {
+  if (!el.preview) return;
+  if (data.thumbnail) {
+    el.previewThumb.src = data.thumbnail;
+    el.previewThumb.style.display = "";
+  } else {
+    el.previewThumb.style.display = "none";
+  }
+  el.previewTitle.textContent = data.title || "";
+  const bits = [];
+  if (data.uploader) bits.push(data.uploader);
+  if (data.duration) bits.push(fmtDuration(data.duration));
+  el.previewMeta.textContent = bits.join(" · ");
+  el.preview.hidden = false;
+}
+
+function hidePreview() {
+  if (el.preview) el.preview.hidden = true;
+}
+
+el.url.addEventListener("input", () => {
+  clearTimeout(previewTimer);
+  hidePreview();
+  const value = el.url.value.trim();
+  if (!LINK_RE.test(value) || /\s/.test(value)) return;
+  previewTimer = setTimeout(async () => {
+    const seq = ++previewSeq;
+    try {
+      const data = await api("/api/preview", { method: "POST", body: JSON.stringify({ url: value }) });
+      if (seq === previewSeq) showPreview(data);
+    } catch (_) {
+      /* bad link: the preview stays hidden; the submit reports the real error */
+    }
+  }, 500);
 });
 
 el.jobs.addEventListener("click", async (event) => {
@@ -487,17 +553,20 @@ async function directDownload(url, format) {
   }
   const blob = await res.blob();
   const zipped = blob.type === "application/zip";
-  const name = filenameFrom(res.headers.get("Content-Disposition"))
-    || (zipped ? "instagram-videos.zip" : (outputFormat === "mp3" ? "audio.mp3" : "instagram-video.mp4"));
+  const platform = /youtu/.test(url) ? "youtube" : "instagram";
+  const fallbackName = zipped
+    ? `${platform}-videos.zip`
+    : `${platform}-${outputFormat === "mp3" ? "audio.mp3" : "video.mp4"}`;
+  const name = filenameFrom(res.headers.get("Content-Disposition")) || fallbackName;
   return {
     id: `direct-${Date.now()}`,
     url,
-    platform: /youtu/.test(url) ? "youtube" : "instagram",
+    platform,
     format: outputFormat,
     status: "ready",
     stage: "Ready",
     percent: 100,
-    title: name.replace(/\.(mp4|zip)$/i, ""),
+    title: name.replace(/\.(mp4|mp3|zip)$/i, ""),
     uploader: null,
     thumbnail: null,
     duration: null,

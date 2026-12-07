@@ -21,3 +21,8 @@ bin/
 
 # local env files (never commit credentials)
 .env*
+
+# local agent tooling output (not part of the app)
+.taste-skill/
+.opencode/
+.impeccable/

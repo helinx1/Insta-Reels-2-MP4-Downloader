@@ -1,5 +1,5 @@
-﻿<!doctype html>
-<html lang="en" data-type="software" data-page="youtube" data-radius="soft" data-buttons="solid">
+<!doctype html>
+<html lang="en" data-type="software" data-page="youtube" data-radius="sharp" data-buttons="solid">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -16,7 +16,7 @@
   <link rel="icon" href="assets/youtube.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Funnel+Display:wght@400;500&family=Funnel+Sans:wght@400;500&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Funnel+Sans:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="styles.css">
   <link rel="modulepreload" href="assets/moments/moments.js">
   <link rel="modulepreload" href="assets/moments/lib.js">
@@ -28,14 +28,12 @@
   <header class="nav">
     <div class="wrap nav-inner">
       <a class="skip-link" href="#main">Skip to content</a>
-      <a class="brand" href="youtube.html"><img class="brand-logo" src="assets/youtube.svg" alt="" width="22" height="22">Reel Downloader</a>
+      <a class="brand" href="index.html"><img class="brand-logo" src="assets/app.svg" alt="" width="22" height="22">Reel Downloader</a>
       <nav class="topnav" aria-label="Page">
-        <a href="#output">Output files</a>
-        <a href="#flow">Link to file</a>
         <a href="#downloads">Downloads</a>
-        <a class="platform-switch" href="index.html" aria-label="Instagram converter"><img src="assets/instagram.svg" alt="" width="16" height="16"><span>Instagram</span></a>
+        <a href="#flow">Link to file</a>
+        <a class="platform-switch" href="instagram.html" aria-label="Instagram converter"><img src="assets/instagram.svg" alt="" width="16" height="16"><span>Instagram</span></a>
         <button type="button" class="topnav-btn" id="openSettings">Settings</button>
-        <a class="btn btn--primary" href="#main">Convert to MP4</a>
       </nav>
       <p class="mode-note" id="modeNote">Nothing leaves this computer</p>
     </div>
@@ -46,15 +44,19 @@
       <div class="wrap hero-grid">
         <div class="hero-text">
           <div class="hero-copy">
-          <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span>YouTube &middot; Videos, Shorts and live replays</p>
-          <h1 id="hero-title">YouTube videos to MP4 or MP3.</h1>
-          <p class="lede">Paste a YouTube link. Keep the video as a 1080p MP4, or take the audio as a 192 kbps MP3. No account, no watermark.</p>
+            <p class="kicker"><span class="kicker-rule" aria-hidden="true"></span>YouTube &middot; Videos, Shorts and live replays</p>
+            <h1 id="hero-title">YouTube videos to MP4 or MP3.</h1>
+            <p class="lede">Paste a YouTube link. Keep the video as a 1080p MP4, or take the audio as a 192 kbps MP3. No account, no watermark.</p>
+            <p class="facts">No account &middot; No watermark &middot; 1080p MP4 &middot; 192 kbps MP3</p>
+          </div>
 
+          <div class="hero-panel">
           <form id="form" class="composer" autocomplete="off">
             <label class="url-label" for="url">Video link</label>
             <div class="composer-row">
               <input id="url" type="text" name="url" inputmode="url" autocomplete="off"
                 placeholder="Paste a YouTube link" spellcheck="false">
+              <button type="button" class="btn btn--quiet" id="pasteBtn">Paste</button>
               <button type="submit" id="go" class="btn btn--primary">Convert to MP4</button>
             </div>
             <fieldset class="formats">
@@ -69,90 +71,30 @@
               </label>
             </fieldset>
             <p class="form-status" id="formStatus" role="status" data-form-status></p>
-          </form>
-
-          <p class="facts">No account &middot; No watermark &middot; 1080p MP4 &middot; 192 kbps MP3</p>
-          <p class="fineprint" id="fineprint">Files land in <code>downloads/</code> on this computer.</p>
-        </div>
-
-        <aside class="app-frame hero-app" data-ui role="img" aria-label="A finished YouTube video saved as an MP4 in the app">
-          <div class="app-bar">
-            <span class="app-title"><img src="assets/youtube.svg" alt="" width="16" height="16">Reel Downloader</span>
-            <span class="app-state">Ready</span>
-          </div>
-          <div class="app-body">
-            <div class="app-link">
-              <span class="app-link-text">youtube.com/watch?v=&hellip;</span>
-              <span class="app-chip">MP4</span>
-            </div>
-            <div class="app-progress" aria-hidden="true"><span></span></div>
-            <div class="app-file">
-              <span class="app-file-icon" aria-hidden="true"><img src="assets/youtube.svg" alt="" width="24" height="24"></span>
-              <div class="app-file-copy">
-                <p class="app-file-name">YouTube video.mp4</p>
-                <p class="app-file-meta">H.264 &middot; AAC &middot; 1080p &middot; 12:04</p>
+            <div class="preview" id="preview" hidden data-preview>
+              <img id="previewThumb" src="assets/app.svg" alt="" decoding="async" referrerpolicy="no-referrer">
+              <div class="preview-body">
+                <p class="preview-title" id="previewTitle"></p>
+                <p class="preview-meta" id="previewMeta"></p>
               </div>
-              <span class="app-save">Save</span>
             </div>
-            <dl class="app-specs">
-              <div><dt>Source</dt><dd>YouTube</dd></div>
-              <div><dt>Output</dt><dd>MP4 &middot; 12:04</dd></div>
-            </dl>
-            <p class="app-foot">Saved to downloads/</p>
+          </form>
+          <p class="fineprint" id="fineprint">Files land in <code>downloads/</code> on this computer.</p>
           </div>
-        </aside>
         </div>
       </div>
     </section>
 
-    <section class="section output-section" id="output" aria-labelledby="output-title">
+    <section class="section downloads" id="downloads" aria-labelledby="downloads-title">
       <div class="wrap">
-        <h2 id="output-title">Output files</h2>
-        <p class="section-lede">The video as an MP4, or the sound on its own.</p>
-
-        <div class="output-grid">
-            <article class="format-card">
-              <div class="format-card-head"><span class="format-tag">MP4</span><span class="format-kind">video</span></div>
-              <h3>The video, ready to play.</h3>
-              <p>H.264 video with AAC audio, up to 1080p from YouTube. The file plays while it downloads.</p>
-              <ul class="facts-list">
-                <li>H.264 video + AAC audio</li>
-                <li>Faststart container</li>
-              </ul>
-            </article>
-            <article class="format-card">
-              <div class="format-card-head"><span class="format-tag">MP3</span><span class="format-kind">audio</span></div>
-              <h3>The sound, at 192 kbps.</h3>
-              <p>The first audio track, encoded once. No video stream is kept.</p>
-              <ul class="facts-list">
-                <li>192 kbps constant bitrate</li>
-                <li>Audio only</li>
-              </ul>
-            </article>
-
-          <aside class="output app-frame" data-ui aria-labelledby="selected-output">
-            <div class="app-bar"><span class="app-title">Selected output</span><span class="app-state">Live</span></div>
-            <p class="sr-only" id="selected-output">Selected output</p>
-            <div class="output-body" data-output="mp4">
-              <p class="output-format">MP4</p>
-              <dl class="output-specs">
-                <div><dt>Video</dt><dd>H.264</dd></div>
-                <div><dt>Audio</dt><dd>AAC</dd></div>
-                <div><dt>Container</dt><dd>MP4 &middot; faststart</dd></div>
-                <div><dt>Resolution</dt><dd>Up to 1080p</dd></div>
-              </dl>
-            </div>
-            <div class="output-body" data-output="mp3" hidden>
-              <p class="output-format">MP3</p>
-              <dl class="output-specs">
-                <div><dt>Bitrate</dt><dd>192 kbps</dd></div>
-                <div><dt>Channels</dt><dd>Source</dd></div>
-                <div><dt>Video</dt><dd>None</dd></div>
-                <div><dt>Plays</dt><dd>Any player</dd></div>
-              </dl>
-            </div>
-            <p class="output-note">The same link returns one file.</p>
-          </aside>
+        <div class="downloads-head">
+          <h2 id="downloads-title">Downloads</h2>
+          <p class="downloads-note">Finished files are written to <code>downloads/</code>.</p>
+        </div>
+        <div class="job-panel app-frame" data-ui role="region" aria-label="Downloads from this session">
+          <div class="app-bar"><span class="app-title">This session</span><span class="app-state">On this computer</span></div>
+          <div id="jobs" class="jobs"></div>
+          <p class="empty" id="empty">No files yet. Paste a link to start.</p>
         </div>
       </div>
     </section>
@@ -178,27 +120,39 @@
         <p class="flow-note"><img src="assets/youtube.svg" alt="" width="22" height="22">Nothing leaves this computer. A playlist link still saves only the one video.</p>
       </div>
     </section>
-
-    <section class="section downloads" id="downloads" aria-labelledby="downloads-title">
-      <div class="wrap">
-        <div class="downloads-head">
-          <h2 id="downloads-title">Downloads</h2>
-          <p class="downloads-note">Finished files are written to <code>downloads/</code>.</p>
-        </div>
-        <div class="job-panel app-frame" data-ui role="region" aria-label="Downloads from this session">
-          <div class="app-bar"><span class="app-title">This session</span><span class="app-state">On this computer</span></div>
-          <div id="jobs" class="jobs"></div>
-          <p class="empty" id="empty">No files yet. Paste a link to start.</p>
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer class="colophon closing">
     <div class="wrap footer-inner">
       <div class="footer-close">
-        <h2>Save your next video.</h2>
-        <a class="btn btn--primary" href="#main">Convert to MP4</a>
+        <div class="footer-call">
+          <h2>Save your next video.</h2>
+          <a class="btn btn--primary" href="#main">Convert to MP4</a>
+        </div>
+
+        <div class="footer-side">
+          <p class="how-label">What comes back</p>
+          <div class="output-grid">
+            <article class="format-card">
+              <div class="format-card-head"><span class="format-tag">MP4</span><span class="format-kind">video</span></div>
+              <h3>The video, ready to play.</h3>
+              <p>H.264 video with AAC audio, up to 1080p from YouTube. The file plays while it downloads.</p>
+              <ul class="facts-list">
+                <li>H.264 video + AAC audio</li>
+                <li>Faststart container</li>
+              </ul>
+            </article>
+            <article class="format-card">
+              <div class="format-card-head"><span class="format-tag">MP3</span><span class="format-kind">audio</span></div>
+              <h3>The sound, at 192 kbps.</h3>
+              <p>The first audio track, encoded once. No video stream is kept.</p>
+              <ul class="facts-list">
+                <li>192 kbps constant bitrate</li>
+                <li>Audio only</li>
+              </ul>
+            </article>
+          </div>
+        </div>
       </div>
       <div class="footer-legal">
         <p>Download only what you have the right to keep.</p>
@@ -238,9 +192,8 @@
       </div>
 
       <p class="help">
-        Most YouTube videos need no sign-in. For a private or age-restricted video, use cookies from a browser
-        where you are signed in. Recent Chrome and Edge builds encrypt their cookie store on Windows, so
-        <strong>Firefox</strong> is the source that reliably works.
+        Private or age-gated videos need a logged-in session. Recent Chrome and Edge builds encrypt their cookie
+        store on Windows, so <strong>Firefox</strong> is the source that reliably works.
       </p>
 
       <label class="field">

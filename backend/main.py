@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, extractor
+from . import config, downloader, extractor
 from .jobs import manager
 
 config.ensure_dirs()
@@ -105,6 +105,18 @@ def create_job(body: UrlIn) -> dict:
     except extractor.InvalidUrl as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return manager.create(url, body.format).to_dict()
+
+
+@app.post("/api/preview")
+def preview_url(body: UrlIn) -> dict:
+    try:
+        url = extractor.normalize_url(body.url)
+    except extractor.InvalidUrl as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        return downloader.preview(url, config.load_settings())
+    except downloader.DownloadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.get("/api/jobs")

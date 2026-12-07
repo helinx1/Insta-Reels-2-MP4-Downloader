@@ -10,7 +10,7 @@ import pytest
 from fastapi import HTTPException
 from fastapi.responses import FileResponse
 
-from backend import main, ratelimit, serverless
+from backend import downloader, main, ratelimit, serverless
 
 
 class _FakeJob:
@@ -213,3 +213,38 @@ def test_rate_limit_does_not_block_other_clients(monkeypatch, tmp_path: Path):
     )
 
     assert response.media_type == "video/mp4"
+
+
+def test_preview_passes_normalised_url(monkeypatch):
+    seen: dict = {}
+
+    def fake_preview(url: str, settings: dict) -> dict:
+        seen["url"] = url
+        return {"url": url, "title": "clip"}
+
+    monkeypatch.setattr(main.downloader, "preview", fake_preview)
+
+    payload = main.preview_url(main.UrlIn(url="https://youtu.be/jNQXAC9IVRw?t=5"))
+
+    assert seen["url"] == "https://www.youtube.com/watch?v=jNQXAC9IVRw"
+    assert payload["title"] == "clip"
+
+
+def test_preview_rejects_unknown_host():
+    with pytest.raises(HTTPException) as caught:
+        main.preview_url(main.UrlIn(url="https://example.com/not-a-video"))
+
+    assert caught.value.status_code == 422
+
+
+def test_preview_reports_download_error(monkeypatch):
+    def boom(url: str, settings: dict) -> dict:
+        raise downloader.DownloadError("YouTube is asking for a sign-in check on this connection.")
+
+    monkeypatch.setattr(main.downloader, "preview", boom)
+
+    with pytest.raises(HTTPException) as caught:
+        main.preview_url(main.UrlIn(url="https://youtu.be/jNQXAC9IVRw"))
+
+    assert caught.value.status_code == 422
+    assert "sign-in check" in caught.value.detail
