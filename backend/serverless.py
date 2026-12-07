@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, extractor, ratelimit
+from . import config, downloader, extractor, ratelimit
 from .jobs import Job
 
 # scripts/fetch_ffmpeg.py bundles the binaries at build time; the deployment
@@ -105,6 +105,18 @@ def health() -> dict:
         "formats": ["mp4", "mp3"],
         "tools": report,
     }
+
+
+@app.post("/api/preview")
+def preview_url(body: UrlIn) -> dict:
+    try:
+        url = extractor.normalize_url(body.url)
+    except extractor.InvalidUrl as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:
+        return downloader.preview(url, config.load_settings())
+    except downloader.DownloadError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @app.post("/api/download")
