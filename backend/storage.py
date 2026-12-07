@@ -1,8 +1,9 @@
-"""SQLite-backed persistence for completed jobs.
+"""SQLite-backed history for finished downloads.
 
-Keeps the job list (and their output file paths) across server restarts so a
-VPS reboot doesn't wipe the user's download history. Active jobs are still run
-in memory; only finished jobs are persisted.
+Active jobs stay in memory (backend/jobs.py); the moment one reaches a
+terminal state it is written here, so a restart of the app (or the PC)
+keeps the library. The database is a single table with the fields the
+frontend needs to re-render a card: title, uploader, thumbnail, files.
 """
 
 from __future__ import annotations
@@ -10,111 +11,140 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+import time
+from pathlib import Path
 from typing import Any
 
 from . import config
 
-_lock = threading.Lock()
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    url TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    format TEXT NOT NULL,
+    title TEXT,
+    uploader TEXT,
+    thumbnail TEXT,
+    duration REAL,
+    files TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL,
+    created_at REAL NOT NULL
+)
+"""
+
+_write_lock = threading.Lock()
 
 
 def _connect() -> sqlite3.Connection:
-    config.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(config.JOBS_DB), timeout=10)
-    conn.execute(
-        "CREATE TABLE IF NOT EXISTS jobs ("
-        "id TEXT PRIMARY KEY, url TEXT NOT NULL, status TEXT NOT NULL, "
-        "data TEXT NOT NULL, created_at REAL NOT NULL)"
-    )
-    conn.commit()
+    db = config.JOBS_DB
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db, timeout=10)
+    conn.row_factory = sqlite3.Row
+    # per-connection: the schema follows whatever JOBS_DB points at now
+    conn.executescript(_SCHEMA)
     return conn
 
 
-def save_job(record: dict[str, Any]) -> None:
-    """Upsert a finished job record (must include 'id')."""
-    payload = json.dumps(record, ensure_ascii=False)
-    with _lock:
-        conn = _connect()
-        try:
-            conn.execute(
-                "INSERT INTO jobs (id, url, status, data, created_at) VALUES (?,?,?,?,?) "
-                "ON CONFLICT(id) DO UPDATE SET url=excluded.url, status=excluded.status, "
-                "data=excluded.data, created_at=excluded.created_at",
-                (
-                    record["id"],
-                    record.get("url", ""),
-                    record.get("status", ""),
-                    payload,
-                    float(record.get("created_at", 0.0)),
-                ),
-            )
-            conn.commit()
-        finally:
-            conn.close()
-
-
-def load_jobs() -> list[dict[str, Any]]:
-    with _lock:
-        conn = _connect()
-        try:
-            rows = conn.execute("SELECT data FROM jobs ORDER BY created_at DESC").fetchall()
-        finally:
-            conn.close()
-    out: list[dict[str, Any]] = []
-    for (data,) in rows:
-        try:
-            out.append(json.loads(data))
-        except (ValueError, TypeError):
-            continue
-    return out
-
-
-def delete_job(job_id: str) -> None:
-    with _lock:
-        conn = _connect()
-        try:
-            conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
-            conn.commit()
-        finally:
-            conn.close()
-
-
 def job_to_record(job: Any) -> dict[str, Any]:
-    """Serialise a Job (including file paths) for storage."""
+    """The flat row for a finished Job."""
     return {
         "id": job.id,
         "url": job.url,
         "platform": job.platform,
         "format": job.format,
-        "status": job.status,
-        "stage": job.stage,
-        "progress": job.progress,
         "title": job.title,
         "uploader": job.uploader,
         "thumbnail": job.thumbnail,
         "duration": job.duration,
-        "error": job.error,
-        "hint": job.hint,
-        "files": list(job.files),
+        "files": [
+            {key: item[key] for key in ("index", "name", "path", "size", "mode", "width", "height")}
+            for item in (job.files or [])
+        ],
+        "status": job.status,
         "created_at": job.created_at,
     }
 
 
+def save_job(record: dict[str, Any]) -> None:
+    with _write_lock, _connect() as conn:
+        conn.execute(
+            """
+            INSERT INTO jobs (id, url, platform, format, title, uploader, thumbnail,
+                              duration, files, status, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                title=excluded.title, uploader=excluded.uploader,
+                thumbnail=excluded.thumbnail, duration=excluded.duration,
+                files=excluded.files, status=excluded.status
+            """,
+            (
+                record["id"], record["url"], record["platform"], record["format"],
+                record.get("title"), record.get("uploader"), record.get("thumbnail"),
+                record.get("duration"), json.dumps(record.get("files") or []),
+                record["status"], record["created_at"],
+            ),
+        )
+
+
+def delete_job(job_id: str) -> None:
+    with _write_lock, _connect() as conn:
+        conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+
+
+def load_jobs(platform: str | None = None, q: str | None = None, limit: int = 200) -> list[dict[str, Any]]:
+    """Finished jobs, newest first, optionally filtered."""
+    clauses: list[str] = ["1=1"]
+    params: list[Any] = []
+    if platform:
+        clauses.append("platform = ?")
+        params.append(platform)
+    if q:
+        # LIKE with escaped wildcards; match title, uploader or url
+        needle = q.replace("\\", "\\\\").replace("%", r"\%").replace("_", r"\_")
+        clauses.append("(title LIKE ? ESCAPE '\\' OR uploader LIKE ? ESCAPE '\\' OR url LIKE ? ESCAPE '\\')")
+        like = f"%{needle}%"
+        params.extend([like, like, like])
+    params.append(limit)
+    sql = f"SELECT * FROM jobs WHERE {' AND '.join(clauses)} ORDER BY created_at DESC, id LIMIT ?"
+    with _connect() as conn:
+        rows = conn.execute(sql, params).fetchall()
+    out = []
+    for row in rows:
+        record = dict(row)
+        record["files"] = json.loads(record["files"] or "[]")
+        out.append(record)
+    return out
+
+
+def prune(keep: int = 200) -> int:
+    """Keep only the newest `keep` rows; returns how many were removed."""
+    with _write_lock, _connect() as conn:
+        ids = [r["id"] for r in conn.execute(
+            "SELECT id FROM jobs ORDER BY created_at DESC, id"
+        ).fetchall()]
+    stale = ids[keep:]
+    for job_id in stale:
+        delete_job(job_id)
+    return len(stale)
+
+
 def record_to_job(record: dict[str, Any]) -> Any:
-    """Rebuild a read-only Job-like object from a stored record."""
+    """Rebuild a browsable (non-runnable, archived) Job from a stored row."""
     from .jobs import Job
 
-    job = Job(record["url"], job_id=record["id"], format=record.get("format", "mp4"))
-    job.platform = record.get("platform", job.platform)
-    job.status = record.get("status", "ready")
-    job.stage = record.get("stage", "")
-    job.progress = float(record.get("progress", 0.0))
+    job = Job(record["url"])
+    job.id = record["id"]
+    job.platform = record["platform"]
+    job.format = record["format"]
+    job.status = record["status"]
+    job.stage = "Ready" if record["status"] == "ready" else "Failed"
     job.title = record.get("title")
     job.uploader = record.get("uploader")
     job.thumbnail = record.get("thumbnail")
     job.duration = record.get("duration")
-    job.error = record.get("error")
-    job.hint = record.get("hint")
     job.files = list(record.get("files") or [])
-    job.created_at = float(record.get("created_at", job.created_at))
+    job.created_at = record.get("created_at") or time.time()
     job._archived = True
+    job.progress = 1.0 if record["status"] == "ready" else 0.0
     return job

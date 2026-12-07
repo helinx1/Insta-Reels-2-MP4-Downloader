@@ -98,6 +98,34 @@ def health() -> dict:
     }
 
 
+@app.get("/api/history")
+def list_history(platform: str | None = None, q: str | None = None) -> dict:
+    from . import storage
+
+    try:
+        rows = storage.load_jobs(
+            platform=platform if platform in ("instagram", "youtube") else None,
+            q=q,
+        )
+    except Exception:  # noqa: BLE001 - a missing/unreadable db is an empty history
+        rows = []
+    return {"count": len(rows), "history": rows}
+
+
+@app.post("/api/history/{job_id}/retry")
+def retry_from_history(job_id: str) -> dict:
+    from . import storage
+
+    try:
+        rows = storage.load_jobs()
+    except Exception:  # noqa: BLE001
+        rows = []
+    record = next((r for r in rows if r["id"] == job_id), None)
+    if not record:
+        raise HTTPException(status_code=404, detail="That download isn't in the history.")
+    return manager.create(record["url"], record.get("format") or "mp4").to_dict()
+
+
 @app.post("/api/jobs", status_code=202)
 def create_job(body: UrlIn) -> dict:
     try:
