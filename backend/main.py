@@ -130,9 +130,8 @@ def retry_from_history(job_id: str) -> dict:
 def delete_history_row(job_id: str) -> dict:
     from . import storage
 
-    if not next((r for r in storage.load_jobs() if r["id"] == job_id), None):
+    if storage.delete_job(job_id) == 0:
         raise HTTPException(status_code=404, detail="That download isn't in the history.")
-    storage.delete_job(job_id)
     return {"deleted": job_id}
 
 

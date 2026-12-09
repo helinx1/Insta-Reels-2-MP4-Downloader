@@ -98,6 +98,9 @@ def save_job(record: dict[str, Any]) -> None:
     )
     with _write_lock, _connect() as conn:
         conn.execute(
+            # shortcut: writes both flat columns and the legacy `data` blob for
+            # on-disk databases created before the flat schema; remove the blob
+            # column once all rows on-disk have been migrated.
             """
             INSERT INTO jobs (id, url, platform, format, title, uploader, thumbnail,
                               duration, files, status, created_at, data)
@@ -118,9 +121,9 @@ def save_job(record: dict[str, Any]) -> None:
         )
 
 
-def delete_job(job_id: str) -> None:
+def delete_job(job_id: str) -> int:
     with _write_lock, _connect() as conn:
-        conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+        return conn.execute("DELETE FROM jobs WHERE id = ?", (job_id,)).rowcount
 
 
 def load_jobs(platform: str | None = None, q: str | None = None, limit: int = 200) -> list[dict[str, Any]]:

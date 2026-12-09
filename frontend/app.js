@@ -222,7 +222,7 @@ function cardHtml(job) {
     title="Stops the download and deletes the ${formatLabel(format)}">Remove</button>`);
 
   return `<article class="${classes.join(" ")}">
-    <div class="thumb">${job.thumbnail && /(^|\/\/)(i\.ytimg\.com|img\.youtube\.com|yt3\.)/.test(job.thumbnail)
+    <div class="thumb">${job.thumbnail
       ? `<img src="${esc(job.thumbnail)}" alt="" referrerpolicy="no-referrer" decoding="async">`
       : PLAY_ICON}</div>
     <div class="card-body">
@@ -256,9 +256,8 @@ function render() {
 }
 
 /* ---------- history ---------- */
-async function loadHistory(refresh = false) {
+async function loadHistory() {
   if (state.mode === "direct" || !el.historyList) return;
-  if (refresh) state.history = [];
   const params = new URLSearchParams();
   if (state.historyPlatform) params.set("platform", state.historyPlatform);
   if (state.historyQuery) params.set("q", state.historyQuery);
@@ -304,7 +303,7 @@ function historyHtml(row) {
   const errorBlock = row.error ? `<p class="error">${esc(row.error)}</p>` : "";
   const hintBlock = row.hint ? `<p class="hint">${esc(row.hint)}</p>` : "";
   return `<article class="card history-card">
-    <div class="thumb">${row.thumbnail && /(^|\/\/)(i\.ytimg\.com|img\.youtube\.com|yt3\.)/.test(row.thumbnail)
+    <div class="thumb">${row.thumbnail
       ? `<img src="${esc(row.thumbnail)}" alt="" referrerpolicy="no-referrer" decoding="async">`
       : PLAY_ICON}</div>
     <div class="card-body">
@@ -443,7 +442,6 @@ async function poll() {
     state.ticking = false;
     schedule();
   }
-  state.restoredOnly = state.jobs.length > 0 && state.jobs.every((job) => job.archived);
   if (!hasActive()) loadHistory();
 }
 
