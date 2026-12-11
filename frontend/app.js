@@ -47,6 +47,7 @@ const el = {
   previewThumb: document.getElementById("previewThumb"),
   previewTitle: document.getElementById("previewTitle"),
   previewMeta: document.getElementById("previewMeta"),
+  historySection: document.getElementById("history"),
   historyPanel: document.getElementById("historyPanel"),
   historyList: document.getElementById("historyList"),
   historyEmpty: document.getElementById("historyEmpty"),
@@ -257,7 +258,7 @@ function render() {
 
 /* ---------- history ---------- */
 async function loadHistory() {
-  if (state.mode === "direct" || !el.historyList) return;
+  if (!el.historyList) return;
   const params = new URLSearchParams();
   if (state.historyPlatform) params.set("platform", state.historyPlatform);
   if (state.historyQuery) params.set("q", state.historyQuery);
@@ -293,12 +294,16 @@ function historyHtml(row) {
   const when = fmtWhen(row.created_at);
   if (when) metaBits.push(when);
   const files = row.files || [];
-  const fileButtons = files.map((file) => {
-    const label = files.length > 1 ? `Save part ${file.index + 1}` : `Save ${formatLabel(format)}`;
-    return `<a class="btn btn--primary" href="/api/jobs/${esc(row.id)}/files/${file.index}"
-      download="${esc(file.name)}"
-      title="${esc(file.name)} (${esc(fmtSize(file.size))}, ${esc(file.mode)})">${label}</a>`;
-  }).join("");
+  // On a stateless host there are no per-file server paths to link to.
+  let fileButtons = "";
+  if (state.mode !== "direct") {
+    fileButtons = files.map((file) => {
+      const label = files.length > 1 ? `Save part ${file.index + 1}` : `Save ${formatLabel(format)}`;
+      return `<a class="btn btn--primary" href="/api/jobs/${esc(row.id)}/files/${file.index}"
+        download="${esc(file.name)}"
+        title="${esc(file.name)} (${esc(fmtSize(file.size))}, ${esc(file.mode)})">${label}</a>`;
+    }).join("");
+  }
   const retryLabel = row.status === "error" || row.status === "cancelled" ? "Try again" : "Download again";
   const errorBlock = row.error ? `<p class="error">${esc(row.error)}</p>` : "";
   const hintBlock = row.hint ? `<p class="hint">${esc(row.hint)}</p>` : "";
@@ -371,11 +376,19 @@ if (el.historyList) {
     button.disabled = true;
     try {
       if (action === "retry") {
-        const job = await api(`/api/history/${id}/retry`, { method: "POST" });
-        state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
-        render();
-        schedule();
-        document.getElementById("downloads")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (state.mode === "direct") {
+          const row = state.history.find((r) => r.id === id);
+          if (row) {
+            await directDownload(row.url, row.format || "mp4");
+            await loadHistory();
+          }
+        } else {
+          const job = await api(`/api/history/${id}/retry`, { method: "POST" });
+          state.jobs = [job, ...state.jobs.filter((item) => item.id !== job.id)];
+          render();
+          schedule();
+          document.getElementById("downloads")?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
       } else if (action === "delete") {
         await api(`/api/history/${id}`, { method: "DELETE" });
         state.history = state.history.filter((row) => row.id !== id);
@@ -845,7 +858,7 @@ async function boot() {
     if (el.modeNote) el.modeNote.textContent = "Converted in the cloud; the file streams back";
     el.empty.textContent = "Paste a link above and the file comes straight back.";
     if (el.fineprint) el.fineprint.textContent = "The file downloads straight to your device.";
-    if (el.historyPanel) el.historyPanel.hidden = true;
+    loadHistory();
     return;
   }
   loadSettings();
