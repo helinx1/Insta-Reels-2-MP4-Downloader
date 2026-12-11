@@ -297,13 +297,13 @@ input[type="checkbox"]:focus-visible { outline-color: var(--ink); }
 .topnav a:hover::after,
 .topnav a[aria-current="page"]::after { transform: scaleX(1); }
 
-.platform-switch {
+.platform-tab {
   display: inline-flex;
   align-items: center;
   gap: 7px;
 }
 
-.platform-switch img { width: 16px; height: 16px; }
+.platform-tab img { width: 16px; height: 16px; }
 
 .nav .btn--primary { min-height: 44px; }
 
@@ -1463,13 +1463,7 @@ input[type="checkbox"] {
 
   .topnav { gap: 0 14px; }
 
-  .brand-platform { display: none; }
-
-  .platform-switch span { display: none; }
-
-  .platform-switch { min-width: 44px; justify-content: center; }
-
-  html:not([data-page="home"]) .topnav a:not(.platform-switch) { display: none; }
+  html:not([data-page="home"]) .topnav a:not(.platform-tab) { display: none; }
 
   /* the home page keeps both converter links on a phone */
   html[data-page="home"] .topnav a[href="#how"] { display: none; }

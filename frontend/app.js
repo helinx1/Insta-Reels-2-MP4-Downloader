@@ -319,6 +319,9 @@ function historyHtml(row) {
       ${hintBlock}
     </div>
     <div class="actions">${fileButtons}
+      ${state.mode !== "direct" && row.files && row.files.length
+        ? `<button class="btn btn--quiet" data-history-action="reveal" data-id="${esc(row.id)}">Show folder</button>`
+        : ""}
       <button class="btn btn--quiet" data-history-action="retry" data-id="${esc(row.id)}">${retryLabel}</button>
       <button class="btn btn--quiet btn--danger" data-history-action="delete" data-id="${esc(row.id)}">Forget</button>
     </div>
@@ -389,6 +392,9 @@ if (el.historyList) {
           schedule();
           document.getElementById("downloads")?.scrollIntoView({ behavior: "smooth", block: "start" });
         }
+      } else if (action === "reveal") {
+        await api(`/api/jobs/${id}/reveal`, { method: "POST" });
+        button.disabled = false;
       } else if (action === "delete") {
         await api(`/api/history/${id}`, { method: "DELETE" });
         state.history = state.history.filter((row) => row.id !== id);
