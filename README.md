@@ -79,6 +79,19 @@ The **Impersonate a browser fingerprint** option (via `curl_cffi`) raises the
 success rate for anonymous requests; it is retried automatically without
 impersonation if that is what breaks a download.
 
+## Download history
+
+The local app keeps finished downloads in `jobs.db` (SQLite) and shows them in
+the history panel, surviving restarts.
+
+The Vercel deployment is stateless, so it stores history in **Vercel KV
+(Upstash Redis)** instead: `backend/kvstore.py` keeps the newest 200 records in
+one Redis list (`reel:history`), written after each successful download and
+read by `GET /api/history`. To enable it, connect the *Upstash for Redis*
+integration to the project (Vercel dashboard → Storage); it injects
+`KV_REST_API_URL` and `KV_REST_API_TOKEN`. Without those variables history is
+simply empty and downloads still work.
+
 ## How the MP4 is made
 
 1. yt-dlp fetches the best pairing the site offers (H.264 + AAC where possible,
