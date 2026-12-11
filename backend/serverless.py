@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import config, downloader, extractor, ratelimit
+from . import config, downloader, extractor, kvstore, ratelimit
 from .jobs import Job
 
 # scripts/fetch_ffmpeg.py bundles the binaries at build time; the deployment
@@ -107,6 +107,29 @@ def health() -> dict:
     }
 
 
+@app.get("/api/history")
+def list_history(platform: str | None = None, q: str | None = None) -> dict:
+    try:
+        rows = kvstore.load_history(
+            platform=platform if platform in ("instagram", "youtube") else None,
+            q=q,
+        )
+    except kvstore.KVError:
+        rows = []
+    return {"count": len(rows), "history": rows}
+
+
+@app.delete("/api/history/{job_id}")
+def delete_history_row(job_id: str) -> dict:
+    try:
+        removed = kvstore.delete_history(job_id)
+    except kvstore.KVError:
+        raise HTTPException(status_code=503, detail="History is unavailable.") from None
+    if removed == 0:
+        raise HTTPException(status_code=404, detail="That download isn't in the history.")
+    return {"deleted": job_id}
+
+
 @app.post("/api/preview")
 def preview_url(body: UrlIn) -> dict:
     try:
@@ -148,6 +171,13 @@ def download(body: UrlIn, request: Request) -> Response:
         if job.hint:
             detail = f"{detail} {job.hint}"
         raise HTTPException(status_code=502, detail=detail)
+
+    # Record the finished download in KV (stateless history); a KV outage
+    # must never fail the download.
+    try:
+        kvstore.save_history(job.to_dict())
+    except kvstore.KVError:
+        pass
 
     files = [Path(item["path"]) for item in job.files]
     if len(files) == 1 and files[0].is_file():

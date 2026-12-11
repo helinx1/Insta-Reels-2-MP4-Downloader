@@ -107,6 +107,12 @@ class _RecordingJob:
         self.files = [{"index": 0, "name": target.name, "path": str(target)}]
         self.status = "ready"
 
+    def to_dict(self) -> dict:
+        return {
+            "id": "direct", "url": self.url, "platform": "youtube",
+            "format": self.format, "status": self.status, "title": "Clip",
+        }
+
 
 def _patch_serverless(monkeypatch, tmp_path: Path) -> None:
     _RecordingJob.instances.clear()
